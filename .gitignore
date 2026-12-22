@@ -8,4 +8,5 @@
 
 # Local agent state & OS metadata
 .slim/deepwork/
+.superpowers/
 .DS_Store
