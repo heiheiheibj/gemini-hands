@@ -69,6 +69,27 @@ func TestHealthzAndInstructions(t *testing.T) {
 	}
 }
 
+func TestHealthzIncludesWorkspaces(t *testing.T) {
+	root := t.TempDir()
+	extra := t.TempDir()
+	rt := runtime.New(1000, root, extra)
+	h := Handler(rt, "127.0.0.1", 7676)
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	ws, ok := body["workspaces"].([]any)
+	if !ok || len(ws) != 2 {
+		t.Fatalf("workspaces %#v", body["workspaces"])
+	}
+	if body["workspace"] != root {
+		t.Fatalf("workspace %#v", body["workspace"])
+	}
+}
+
 func TestInitializeIndexAndListSkills(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, ".agents", "skills", "demo"), 0o755); err != nil {

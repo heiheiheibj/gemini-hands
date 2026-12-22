@@ -80,6 +80,7 @@ func httpInfo(rt *runtime.Runtime, connect, publicBase, host string, port int) s
 		`"localMcp":` + jsontext.Quote(local) + `,` +
 		`"publicMcp":` + publicMcp + `,` +
 		`"workspace":` + jsontext.Quote(rt.Workspace) + `,` +
+		`"workspaces":` + jsontext.QuoteArray(rt.Roots()) + `,` +
 		`"sandbox":` + jsontext.Quote(rt.SandboxMode()) + `,` +
 		fmt.Sprintf(`"yolo":%t`, rt.Yolo()) +
 		"}"
@@ -95,11 +96,12 @@ type Options struct {
 	OwnerToken  string
 	BearerToken string
 	Workspace   string
+	Workspaces  []string
 }
 
 // Handler serves a local MCP server. Remote features use HandlerWith.
 func Handler(rt *runtime.Runtime, listenHost string, listenPort int) http.Handler {
-	return HandlerWith(rt, Options{Connect: "local", ListenHost: listenHost, ListenPort: listenPort, Workspace: rt.Workspace})
+	return HandlerWith(rt, Options{Connect: "local", ListenHost: listenHost, ListenPort: listenPort, Workspace: rt.Workspace, Workspaces: rt.Workspaces})
 }
 
 // HandlerWith serves MCP, health, icons, the audit page, and OAuth when the mode is remote.
@@ -241,6 +243,7 @@ func writeHealth(w http.ResponseWriter, rt *runtime.Runtime, connect, host strin
 		body += `,"listen":` + jsontext.Quote(fmt.Sprintf("%s:%d", host, port))
 		body += `,"mcp":[` + jsontext.Quote(local) + `]`
 		body += `,"workspace":` + jsontext.Quote(rt.Workspace)
+		body += `,"workspaces":` + jsontext.QuoteArray(rt.Roots())
 	}
 	body += `,"implementation":"go"}`
 	w.Header().Set("Content-Type", "application/json")

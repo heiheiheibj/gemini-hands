@@ -828,7 +828,7 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	}
 	defer instance.Clear(false)
 	endpoint := config.ResolveEndpoint(cfg)
-	rt := runtime.New(cfg.HoldMs, cfg.Workspace)
+	rt := runtime.New(cfg.HoldMs, cfg.Workspace, cfg.Workspaces...)
 	if disableSandbox {
 		rt.SetSandbox(false)
 	}
@@ -875,7 +875,7 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	owner, _ := auth.LoadOwnerToken()
 	handler := server.HandlerWith(rt, server.Options{
 		Connect: cfg.Connect, PublicBase: cfg.PublicBaseURL, ListenHost: endpoint.ListenHost,
-		ListenPort: endpoint.ListenPort, OwnerToken: owner, BearerToken: bearerToken, Workspace: cfg.Workspace,
+		ListenPort: endpoint.ListenPort, OwnerToken: owner, BearerToken: bearerToken, Workspace: cfg.Workspace, Workspaces: cfg.Workspaces,
 	})
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -960,7 +960,7 @@ func printPublicEndpointBanner(w io.Writer, connect, publicURL, listenHost strin
 
 func serveStdio(cfg config.Config, auditPath string, disableSandbox, yolo, hideSecrets bool, sandboxRO []string) int {
 	i18n.ApplyConfig(cfg.Language)
-	rt := runtime.New(cfg.HoldMs, cfg.Workspace)
+	rt := runtime.New(cfg.HoldMs, cfg.Workspace, cfg.Workspaces...)
 	if disableSandbox {
 		rt.SetSandbox(false)
 	}

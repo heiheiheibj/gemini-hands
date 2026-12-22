@@ -34,3 +34,12 @@ func Quote(s string) string {
 	b.WriteByte('"')
 	return b.String()
 }
+
+// QuoteArray returns a JSON array of strings.
+func QuoteArray(items []string) string {
+	parts := make([]string, 0, len(items))
+	for _, s := range items {
+		parts = append(parts, Quote(s))
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
