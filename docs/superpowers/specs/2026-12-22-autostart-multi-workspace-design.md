@@ -173,7 +173,15 @@ type Config struct {
 - `README.md` / `README.zh.md`（工具与命令说明补多目录）
 - 用户机器 `~/.gemini-hands/config.json`（加 `workspaces: ["g:\\"]`）
 
-## 6. 非目标
+## 6. 部署更新（本机）
+
+- 旧版可执行文件：`C:\Users\Administrator\.dotnet\tools\gemini-hands.exe`（当前 `v0.1.15`），旁边有备份包 `gemini-hands.7z`（内含单个 exe，2026-12-13）。
+- 新版本编译：`make build` 产出 `bin/gemini-hands.exe`（Windows 交叉编译或本机构建，目标是 Windows x86_64 单文件 exe）。
+- 更新步骤：先停掉正在运行的实例（`gemini-hands stop`），把旧 exe 备份为 `gemini-hands.exe.bak`，再用新构建的 exe 覆盖 `C:\Users\Administrator\.dotnet\tools\gemini-hands.exe`。
+- 配置合并：本机只有 `C:\Users\Administrator\.gemini-hands\config.json` 一份配置（`.dotnet` 目录无其它 config）。旧内容（tailscale 模式 + `workspace=d:\`）全部保留，仅新增 `workspaces: ["g:\\"]`，合并结果见 3.5 节。若还有其它 `config.json` 也按"保留原字段、只补 `workspaces`"处理。
+- 验证：新 exe `version` 命令、`gemini-hands url` / `doctor`、确认 config 被正确解析且多目录生效。
+
+## 7. 非目标
 
 - 不做开机自启（本次只做裸启动跳过 TUI）。
 - 不新增 `autoStart` 配置字段。
