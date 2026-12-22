@@ -97,6 +97,9 @@ type Options struct {
 	BearerToken string
 	Workspace   string
 	Workspaces  []string
+	Language    string
+	HoldMs      int
+	OnStop      func()
 }
 
 // Handler serves a local MCP server. Remote features use HandlerWith.
@@ -166,7 +169,47 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 		})
 	}
 	requireAuth := remote || strings.TrimSpace(opt.BearerToken) != ""
-	web.NewGate(opt.OwnerToken, rt, remote).Routes(mux)
+	ring := NewRequestRing(requestRingCapacity)
+	gate := web.NewGate(opt.OwnerToken, rt, remote)
+	var oauthStatsFn func() web.OAuthStats
+	if provider != nil {
+		p := provider
+		oauthStatsFn = func() web.OAuthStats {
+			st := p.Stats()
+			return web.OAuthStats{ClientCount: st.ClientCount, LastIssuedAt: st.LastIssuedAt}
+		}
+	}
+	gate.ConfigureConsole(web.ConsoleOptions{
+		Version:       version.Display(),
+		Connect:       opt.Connect,
+		ListenHost:    opt.ListenHost,
+		ListenPort:    opt.ListenPort,
+		PublicBaseURL: opt.PublicBase,
+		MCPURL:        base + "/mcp",
+		Workspace:     opt.Workspace,
+		Workspaces:    append([]string(nil), opt.Workspaces...),
+		Language:      opt.Language,
+		HoldMs:        opt.HoldMs,
+		RecentRequests: func(limit int) []web.RequestEntry {
+			src := ring.Recent(limit)
+			out := make([]web.RequestEntry, len(src))
+			for i, e := range src {
+				out[i] = web.RequestEntry{
+					Time:   e.Time,
+					Method: e.Method,
+					Path:   e.Path,
+					Status: e.Status,
+					DurMs:  e.DurMs,
+					Auth:   e.Auth,
+				}
+			}
+			return out
+		},
+		LastBearer: ring.LastBearer,
+		OAuthStats: oauthStatsFn,
+		OnStop:     opt.OnStop,
+	})
+	gate.Routes(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeHealth(w, rt, opt.Connect, opt.ListenHost, opt.ListenPort)
 	})
@@ -202,9 +245,8 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte("gemini-hands MCP is running\n"))
 		})
-		return withRequestLog(mux)
 	}
-	return mux
+	return withRequestLog(mux, ring, remote)
 }
 
 func bearerOK(r *http.Request, provider *oauth.Provider, staticBearer string) bool {

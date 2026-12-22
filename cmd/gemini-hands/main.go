@@ -53,9 +53,9 @@ func main() {
 	case "init":
 		os.Exit(runInit(os.Args[2:]))
 	case "doctor", "status":
-		code, text := doctor.Report()
-		fmt.Println(text)
-		os.Exit(code)
+		os.Exit(runDoctor(os.Args[2:], os.Stdout, os.Stderr))
+	case "logs":
+		os.Exit(runLogs(os.Args[2:], os.Stdout, os.Stderr))
 	case "password":
 		os.Exit(runPassword())
 	case "url":
@@ -65,7 +65,7 @@ func main() {
 	case "config":
 		os.Exit(runConfig(os.Args[2:]))
 	case "version", "--version", "-version":
-		fmt.Printf("gemini-hands %s\n", version.Version)
+		fmt.Printf("gemini-hands %s\n", version.Display())
 	case "help", "--help", "-h":
 		os.Exit(runHelp(os.Args[2:], os.Stdout))
 	default:
@@ -96,10 +96,35 @@ func runHelp(args []string, out io.Writer) int {
 			fmt.Fprintln(out, "  gemini-hands config set workspace=~/project language=zh")
 			fmt.Fprintln(out, "  gemini-hands config set cf-token=<CF_TUNNEL_TOKEN> cf-protocol=http2 bearer-token=auto")
 			return 0
+		case "doctor", "status":
+			fmt.Fprintln(out, "Usage: gemini-hands doctor [--net]")
+			fmt.Fprintln(out, "  --net  Run live network path diagnostics (direct / system proxy / env proxy) and inbound activity check")
+			return 0
+		case "logs":
+			fmt.Fprintln(out, "Usage: gemini-hands logs [--tail N] [--errors] [--follow]")
+			fmt.Fprintln(out, "  --tail N   Number of recent lines to display (default 30)")
+			fmt.Fprintln(out, "  --errors   Show only 4xx/5xx error lines")
+			fmt.Fprintln(out, "  --follow   Follow new log lines (500ms polling)")
+			return 0
 		}
 	}
 	fmt.Fprintln(out, i18n.T("cli.help", nil))
 	return 0
+}
+
+func runDoctor(args []string, out, errOut io.Writer) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	netCheck := fs.Bool("net", false, "Run live network path diagnostics (direct / system proxy / env proxy)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	code, text := doctor.ReportWithOptions(*netCheck)
+	fmt.Fprintln(out, text)
+	return code
 }
 
 func usage(out *os.File) { fmt.Fprintln(out, i18n.T("cli.help", nil)) }
@@ -804,6 +829,7 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 		})
 		if cfErr != nil {
 			fmt.Fprintln(os.Stderr, cfErr)
+			fmt.Fprintln(os.Stderr, "下一步：运行 `gemini-hands doctor --net` 诊断网络路径")
 			return 1
 		}
 		if effectiveCF.Token != "" {
@@ -826,6 +852,7 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "下一步：运行 `gemini-hands doctor --net` 诊断网络路径")
 		return 1
 	}
 	cfg = next
@@ -885,11 +912,25 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	} else {
 		fmt.Println(formatHTTPStartup(rt.Root(), rt.SandboxMode(), auditPath, mcpURL, rt.Yolo(), rt.SandboxHideSecrets(), rt.SandboxReadOnly()...))
 	}
+	statusBase := fmt.Sprintf("http://127.0.0.1:%d", endpoint.ListenPort)
+	if cfg.PublicBaseURL != "" {
+		statusBase = strings.TrimRight(cfg.PublicBaseURL, "/")
+	}
+	fmt.Println("----------------------------------------------------------------")
+	fmt.Printf("版本 / 编译时间: gemini-hands %s\n", version.Display())
+	fmt.Printf("MCP 地址:       %s\n", mcpURL)
+	fmt.Printf("状态与诊断页:   %s/web/status\n", statusBase)
+	fmt.Printf("可视化配置页:   %s/web/config\n", statusBase)
+	fmt.Println("主人密码查看:   gemini-hands password")
+	fmt.Printf("工作目录列表:   %s\n", strings.Join(rt.Roots(), " , "))
+	fmt.Println("常用命令:")
+	fmt.Println("  gemini-hands logs [--tail 30] [--errors] [--follow]")
+	fmt.Println("  gemini-hands doctor --net")
+	fmt.Println("  gemini-hands config show")
+	fmt.Println("  gemini-hands stop")
+	fmt.Println("----------------------------------------------------------------")
+
 	owner, _ := auth.LoadOwnerToken()
-	handler := server.HandlerWith(rt, server.Options{
-		Connect: cfg.Connect, PublicBase: cfg.PublicBaseURL, ListenHost: endpoint.ListenHost,
-		ListenPort: endpoint.ListenPort, OwnerToken: owner, BearerToken: bearerToken, Workspace: cfg.Workspace, Workspaces: cfg.Workspaces,
-	})
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if handle != nil {
@@ -897,6 +938,12 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	}
 	serverCtx, cancelServer := context.WithCancel(ctx)
 	defer cancelServer()
+	handler := server.HandlerWith(rt, server.Options{
+		Connect: cfg.Connect, PublicBase: cfg.PublicBaseURL, ListenHost: endpoint.ListenHost,
+		ListenPort: endpoint.ListenPort, OwnerToken: owner, BearerToken: bearerToken,
+		Workspace: cfg.Workspace, Workspaces: cfg.Workspaces,
+		Language: cfg.Language, HoldMs: cfg.HoldMs, OnStop: cancelServer,
+	})
 	tunnelFailed := make(chan error, 1)
 	if handle != nil && handle.Done() != nil {
 		go func() {
@@ -921,6 +968,7 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 		} else {
 			fmt.Fprintln(os.Stderr, "cloudflared exited unexpectedly")
 		}
+		fmt.Fprintln(os.Stderr, "下一步：运行 `gemini-hands doctor --net` 诊断网络路径")
 		return 1
 	default:
 		return 0

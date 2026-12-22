@@ -144,7 +144,7 @@ func TestWebConsoleLayoutAndControls(t *testing.T) {
 	body := string(bodyBytes)
 
 	for _, want := range []string{
-		"border:1px solid #d99;background:#fff8f8",
+		"border:2px solid #c00;background:#fff0f0",
 		"action='/web/approve'",
 		"action='/web/deny'",
 		i18n.T("web.approve", nil),
@@ -157,15 +157,18 @@ func TestWebConsoleLayoutAndControls(t *testing.T) {
 		}
 	}
 
-	// Deny removes the pending approval.
+	// Deny removes the pending approval and shows the denial notice.
 	denyResp, err := client.Post(ts.URL+"/web/deny", "application/x-www-form-urlencoded", strings.NewReader("approval_id="+item.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	denyBody, _ := io.ReadAll(denyResp.Body)
 	denyResp.Body.Close()
-	if strings.Contains(string(denyBody), item.ID) {
-		t.Fatalf("expected /web/deny to remove approval %s", item.ID)
+	if strings.Contains(string(denyBody), "action='/web/deny'") {
+		t.Fatalf("expected /web/deny to remove pending approval form for %s", item.ID)
+	}
+	if !strings.Contains(string(denyBody), "已拒绝命令") {
+		t.Fatalf("expected /web/deny notice banner in:\n%s", string(denyBody))
 	}
 
 	// Kill stops the running task.

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/luckfu/gemini-hands/internal/config"
+	"github.com/luckfu/gemini-hands/internal/diag"
 	"github.com/luckfu/gemini-hands/internal/i18n"
 	"github.com/luckfu/gemini-hands/internal/instance"
 	"github.com/luckfu/gemini-hands/internal/setup"
@@ -15,6 +16,11 @@ import (
 
 // Report matches `gemini-hands doctor`.
 func Report() (int, string) {
+	return ReportWithOptions(false)
+}
+
+// ReportWithOptions matches `gemini-hands doctor [--net]`.
+func ReportWithOptions(netCheck bool) (int, string) {
 	cfg, err := config.Load()
 	if err != nil {
 		return 1, err.Error()
@@ -31,7 +37,8 @@ func Report() (int, string) {
 		i18n.T("doctor.change", nil),
 		i18n.T("doctor.password", nil),
 	)
-	if live := instance.Find(&cfg); live != nil {
+	live := instance.Find(&cfg)
+	if live != nil {
 		lines = append(lines, "", instance.Format(*live))
 	}
 	notes, errors := checks(endpoint)
@@ -43,8 +50,37 @@ func Report() (int, string) {
 	code := 0
 	if len(errors) > 0 {
 		code = 1
+		lines = append(lines, "下一步：运行 `gemini-hands doctor --net` 诊断网络路径")
+	}
+	if netCheck {
+		pub := resolvePublicURLForDiag(endpoint, live)
+		funnelOK := len(errors) == 0 && pub != ""
+		rep := diag.Run(pub, funnelOK)
+		lines = append(lines, "", diag.FormatReport(rep))
+		if !rep.Healthy() {
+			code = 1
+		}
 	}
 	return code, strings.Join(lines, "\n")
+}
+
+func resolvePublicURLForDiag(endpoint config.Endpoint, live *instance.Live) string {
+	if endpoint.PublicBaseURL != "" {
+		return endpoint.PublicBaseURL
+	}
+	if live != nil {
+		for _, u := range live.MCPURLs {
+			if strings.HasPrefix(u, "https://") {
+				return strings.TrimSuffix(strings.TrimRight(u, "/"), "/mcp")
+			}
+		}
+	}
+	if endpoint.Connect == "tailscale" {
+		if found := setup.DetectPublicURL("tailscale"); found != "" {
+			return found
+		}
+	}
+	return ""
 }
 
 func checks(endpoint config.Endpoint) (notes, errors []string) {

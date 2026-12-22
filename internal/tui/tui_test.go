@@ -63,7 +63,7 @@ func TestFormLayoutAndControls(t *testing.T) {
 	if !strings.Contains(remote, "Gemini Hands listens on 0.0.0.0:7676") {
 		t.Fatalf("public mode guide missing:\n%s", remote)
 	}
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 5; i++ {
 		m.Key("tab")
 	}
 	m.Key("enter")
@@ -93,7 +93,7 @@ func TestSaveOnlyShowsDoneScreen(t *testing.T) {
 	t.Setenv("GEMINI_SPACE_HOME", "")
 	i18n.Set("en")
 	m := NewModel(nil, true)
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 5; i++ {
 		m.Key("tab")
 	}
 	m.Key("right")
@@ -334,7 +334,7 @@ func TestShortTerminalScrollingTracksFocus(t *testing.T) {
 	m.Key("down")
 	m.Key("down")
 	m.Key("down")
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		m.Key("tab")
 	}
 	urlView := plain(m.View())
@@ -453,7 +453,7 @@ func TestSaveBackslashWorkspaceDoesNotFailJSON(t *testing.T) {
 
 	m := NewModel(nil, false)
 	m.inputs[1].SetValue(`~\Users\Administrator`)
-	m.focus = 5
+	m.focus = 6
 	m.button = 0 // Save and start
 	m.syncFocus()
 	m.Key("enter")
@@ -470,6 +470,52 @@ func TestSaveBackslashWorkspaceDoesNotFailJSON(t *testing.T) {
 	}
 	if !strings.Contains(loaded.Workspace, "Administrator") {
 		t.Fatalf("reloaded workspace = %q", loaded.Workspace)
+	}
+}
+
+func TestSaveMultiWorkspacesAndFocusShift(t *testing.T) {
+	home := t.TempDir()
+	wsMain := filepath.Join(home, "main")
+	wsExtra1 := filepath.Join(home, "extra1")
+	wsExtra2 := filepath.Join(home, "extra2")
+	t.Setenv("GEMINI_HANDS_HOME", filepath.Join(home, ".gemini-hands"))
+	t.Setenv("GEMINI_SPACE_HOME", "")
+	i18n.Set("en")
+
+	existing := &config.Config{
+		Connect:    "local",
+		ListenHost: "127.0.0.1",
+		ListenPort: 7676,
+		HoldMs:     45000,
+		Workspace:  wsMain,
+		Workspaces: []string{wsExtra1},
+		Language:   "en",
+	}
+	m := NewModel(existing, true)
+	if got := m.inputs[2].Value(); got != wsExtra1 {
+		t.Fatalf("prefilled extra workspaces = %q, want %q", got, wsExtra1)
+	}
+	// Tab 4 times from focus 0 -> focus 4 (extra workspaces field)
+	for i := 0; i < 4; i++ {
+		m.Key("tab")
+	}
+	if m.focus != 4 || m.fieldIndex() != 2 {
+		t.Fatalf("expected focus=4 fieldIndex=2, got focus=%d fieldIndex=%d", m.focus, m.fieldIndex())
+	}
+	m.inputs[2].SetValue(wsExtra1 + ", " + wsExtra2)
+	m.Key("tab") // -> focus 6 (buttons, local skips URL)
+	if m.focus != 6 {
+		t.Fatalf("expected focus=6 on buttons, got %d", m.focus)
+	}
+	m.Key("enter")
+	if !m.Done() || m.Result() == nil {
+		t.Fatalf("expected save to succeed, err=%q", m.errText)
+	}
+	if len(m.Result().Config.Workspaces) != 2 {
+		t.Fatalf("saved Workspaces = %#v, want 2 entries", m.Result().Config.Workspaces)
+	}
+	if m.Result().Config.ListenHost != "127.0.0.1" {
+		t.Fatalf("expected ListenHost preserved, got %q", m.Result().Config.ListenHost)
 	}
 }
 

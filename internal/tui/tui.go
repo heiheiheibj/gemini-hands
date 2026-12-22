@@ -35,7 +35,7 @@ type Model struct {
 	language     string
 	langIndex    int
 	mode         int
-	inputs       [3]textinput.Model
+	inputs       [4]textinput.Model
 	focus        int
 	button       int
 	errText      string
@@ -61,9 +61,10 @@ func NewModel(existing *config.Config, edit bool) *Model {
 		hold:     config.DefaultHold,
 		language: i18n.Current(),
 		renderer: r,
-		inputs: [3]textinput.Model{
+		inputs: [4]textinput.Model{
 			newConfiguredInput(r, 16),
 			newConfiguredInput(r, 512),
+			newConfiguredInput(r, 1024),
 			newConfiguredInput(r, 512),
 		},
 	}
@@ -212,7 +213,7 @@ func (m *Model) activateHit(box hitBox) (tea.Model, tea.Cmd) {
 		m.setModeIndex(box.index)
 		m.syncFocus()
 	case zoneField:
-		if m.modeName() == "local" && box.index == 2 {
+		if m.modeName() == "local" && box.index == 3 {
 			return m, nil
 		}
 		m.focus = 2 + box.index
@@ -226,7 +227,7 @@ func (m *Model) activateHit(box hitBox) (tea.Model, tea.Cmd) {
 			m.button = box.index % 2
 			m.finish(m.button == 0)
 		default:
-			m.focus = 5
+			m.focus = 6
 			m.button = box.index % 3
 			m.syncFocus()
 			m.activateFormButton()
@@ -407,7 +408,7 @@ func (m *Model) keyForm(msg tea.KeyMsg) {
 			m.nudge(-1)
 			return
 		}
-		if m.focus == 5 {
+		if m.focus == 6 {
 			m.button = (m.button + 2) % 3
 			m.scrollManual = false
 			return
@@ -417,7 +418,7 @@ func (m *Model) keyForm(msg tea.KeyMsg) {
 			m.nudge(1)
 			return
 		}
-		if m.focus == 5 {
+		if m.focus == 6 {
 			m.button = (m.button + 1) % 3
 			m.scrollManual = false
 			return
@@ -427,7 +428,7 @@ func (m *Model) keyForm(msg tea.KeyMsg) {
 			m.nudge(1)
 			return
 		}
-		if m.focus == 5 {
+		if m.focus == 6 {
 			m.activateFormButton()
 			return
 		}
@@ -435,7 +436,7 @@ func (m *Model) keyForm(msg tea.KeyMsg) {
 			msg = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
 		}
 	case tea.KeyEnter:
-		if m.focus == 5 {
+		if m.focus == 6 {
 			m.activateFormButton()
 		}
 		return
@@ -484,6 +485,7 @@ func (m *Model) openForm(back bool) {
 	m.mode = 0
 	portVal := setup.DefaultPortText(m.existing)
 	wsVal := setup.DefaultWorkspaceText(m.existing)
+	extraVal := setup.DefaultWorkspacesText(m.existing)
 	urlVal := ""
 	if m.existing != nil {
 		if m.existing.Language == "zh" {
@@ -501,8 +503,10 @@ func (m *Model) openForm(back bool) {
 	m.inputs[0].CursorEnd()
 	m.inputs[1].SetValue(wsVal)
 	m.inputs[1].CursorEnd()
-	m.inputs[2].SetValue(urlVal)
+	m.inputs[2].SetValue(extraVal)
 	m.inputs[2].CursorEnd()
+	m.inputs[3].SetValue(urlVal)
+	m.inputs[3].CursorEnd()
 
 	m.scrollTop = 0
 	m.scrollManual = false
@@ -527,11 +531,12 @@ func (m *Model) goBack() {
 }
 
 func (m *Model) save(start bool) {
-	cfg, err := setup.FromForm(
+	cfg, err := setup.FromFormMulti(
 		m.modeName(),
 		m.inputs[0].Value(),
-		m.inputs[2].Value(),
+		m.inputs[3].Value(),
 		m.inputs[1].Value(),
+		m.inputs[2].Value(),
 		m.language,
 		m.hold,
 	)
@@ -600,7 +605,8 @@ func (m *Model) syncFocus() {
 
 func (m *Model) syncPlaceholders() {
 	m.inputs[1].Placeholder = i18n.TLang(m.language, "form.workspace_placeholder", nil)
-	m.inputs[2].Placeholder = setup.URLPlaceholder(m.modeName(), m.language)
+	m.inputs[2].Placeholder = i18n.TLang(m.language, "form.workspaces_placeholder", nil)
+	m.inputs[3].Placeholder = setup.URLPlaceholder(m.modeName(), m.language)
 }
 
 func (m *Model) headerLines(title string, contentWidth int) []string {
@@ -677,8 +683,8 @@ func (m *Model) renderForm() (string, []hitBox) {
 	errStyle := r.NewStyle().Bold(true).Foreground(colorError)
 
 	var body []string
-	var secStart [6]int
-	var secEnd [6]int
+	var secStart [7]int
+	var secEnd [7]int
 	var bodyHits []bodyHit
 
 	appendHits := func(offset int, hits []bodyHit) {
@@ -724,31 +730,38 @@ func (m *Model) renderForm() (string, []hitBox) {
 	body = append(body, strings.Split(renderInputBox(r, m.inputs[1], m.focus == 3, contentWidth), "\n")...)
 	bodyHits = append(bodyHits, bodyHit{zone: zoneField, index: 1, y0: wsStart, y1: len(body)})
 	secEnd[3] = len(body)
+
+	secStart[4] = len(body)
+	body = append(body, styleLines(wrapPlain(i18n.TLang(lang, "form.workspaces", nil), contentWidth), labelStyle)...)
+	extraStart := len(body)
+	body = append(body, strings.Split(renderInputBox(r, m.inputs[2], m.focus == 4, contentWidth), "\n")...)
+	bodyHits = append(bodyHits, bodyHit{zone: zoneField, index: 2, y0: extraStart, y1: len(body)})
+	secEnd[4] = len(body)
 	body = append(body, "")
 	body = append(body, styleLines(wrapPlain(m.guide(), contentWidth), mutedStyle)...)
 
 	if remote {
 		body = append(body, "")
-		secStart[4] = len(body)
+		secStart[5] = len(body)
 		body = append(body, styleLines(wrapPlain(setup.URLLabel(m.modeName(), lang), contentWidth), labelStyle)...)
 		urlStart := len(body)
-		body = append(body, strings.Split(renderInputBox(r, m.inputs[2], m.focus == 4, contentWidth), "\n")...)
-		bodyHits = append(bodyHits, bodyHit{zone: zoneField, index: 2, y0: urlStart, y1: len(body)})
-		secEnd[4] = len(body)
+		body = append(body, strings.Split(renderInputBox(r, m.inputs[3], m.focus == 5, contentWidth), "\n")...)
+		bodyHits = append(bodyHits, bodyHit{zone: zoneField, index: 3, y0: urlStart, y1: len(body)})
+		secEnd[5] = len(body)
 	}
 
 	body = append(body, "")
 	previewStart := len(body)
-	previewText := setup.Preview(m.modeName(), m.inputs[0].Value(), m.inputs[2].Value(), m.inputs[1].Value(), lang)
+	previewText := setup.PreviewMulti(m.modeName(), m.inputs[0].Value(), m.inputs[3].Value(), m.inputs[1].Value(), m.inputs[2].Value(), lang)
 	body = append(body, strings.Split(renderCard(r, previewText, contentWidth, colorAccent, m.height == 0 || m.height >= 28), "\n")...)
 	if m.errText != "" {
 		errStart := len(body)
 		body = append(body, styleLines(wrapPlain(m.errText, contentWidth), errStyle)...)
-		secStart[5] = errStart
-		secEnd[5] = len(body)
+		secStart[6] = errStart
+		secEnd[6] = len(body)
 	} else {
-		secStart[5] = previewStart
-		secEnd[5] = len(body)
+		secStart[6] = previewStart
+		secEnd[6] = len(body)
 	}
 
 	backLabel := i18n.TLang(lang, "form.cancel", nil)
@@ -756,9 +769,9 @@ func (m *Model) renderForm() (string, []hitBox) {
 		backLabel = i18n.TLang(lang, "form.back", nil)
 	}
 	footer, footerHits := renderButtons(r, []buttonSpec{
-		{label: i18n.TLang(lang, "form.save_start", nil), focused: m.focus == 5 && m.button == 0, primary: true},
-		{label: i18n.TLang(lang, "form.save", nil), focused: m.focus == 5 && m.button == 1, primary: false},
-		{label: backLabel, focused: m.focus == 5 && m.button == 2, primary: false},
+		{label: i18n.TLang(lang, "form.save_start", nil), focused: m.focus == 6 && m.button == 0, primary: true},
+		{label: i18n.TLang(lang, "form.save", nil), focused: m.focus == 6 && m.button == 1, primary: false},
+		{label: backLabel, focused: m.focus == 6 && m.button == 2, primary: false},
 	}, contentWidth)
 
 	focusIdx := m.focus
@@ -784,11 +797,11 @@ func (m *Model) modeName() string {
 }
 
 func (m *Model) focuses() []int {
-	items := []int{0, 1, 2, 3}
+	items := []int{0, 1, 2, 3, 4}
 	if m.modeName() != "local" {
-		items = append(items, 4)
+		items = append(items, 5)
 	}
-	return append(items, 5)
+	return append(items, 6)
 }
 
 func (m *Model) move(delta int) {
@@ -845,8 +858,8 @@ func (m *Model) setModeIndex(idx int) {
 		idx = 0
 	}
 	m.mode = idx
-	if m.modeName() == "local" && m.focus == 4 {
-		m.focus = 3
+	if m.modeName() == "local" && m.focus == 5 {
+		m.focus = 4
 	}
 	m.syncPlaceholders()
 	m.syncFocus()
@@ -860,6 +873,8 @@ func (m *Model) fieldIndex() int {
 		return 1
 	case 4:
 		return 2
+	case 5:
+		return 3
 	default:
 		return -1
 	}

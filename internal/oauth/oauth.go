@@ -105,6 +105,12 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Description }
 
+// Stats is a read-only, secret-free summary of OAuth state for status pages.
+type Stats struct {
+	ClientCount  int
+	LastIssuedAt time.Time
+}
+
 // Provider stores clients, approval transactions, and tokens.
 type Provider struct {
 	mu           sync.Mutex
@@ -119,6 +125,7 @@ type Provider struct {
 	access       map[string]*Token
 	refresh      map[string]*Token
 	grace        map[string]*grace
+	lastIssued   time.Time
 }
 
 // New loads persisted clients and tokens when path exists.
@@ -366,6 +373,28 @@ func (p *Provider) Client(id string) (Client, bool) {
 	return c, ok
 }
 
+// Stats returns a secret-free snapshot of registered clients and the latest token issue time.
+func (p *Provider) Stats() Stats {
+	if p == nil {
+		return Stats{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	last := p.lastIssued
+	for _, tok := range p.access {
+		if tok != nil && tok.ExpiresAt > accessTTL {
+			issued := time.Unix(tok.ExpiresAt-accessTTL, 0)
+			if issued.After(last) {
+				last = issued
+			}
+		}
+	}
+	return Stats{
+		ClientCount:  len(p.clients),
+		LastIssuedAt: last,
+	}
+}
+
 func (p *Provider) loadRefreshLocked(clientID, token string) *Token {
 	p.dropGraceLocked()
 	if found := p.refresh[token]; found != nil {
@@ -385,6 +414,7 @@ func (p *Provider) issueLocked(clientID string, scopes []string, resource string
 	access := secret(32)
 	refresh := secret(32)
 	now := time.Now().Unix()
+	p.lastIssued = time.Unix(now, 0)
 	p.access[access] = &Token{Token: access, ClientID: clientID, Scopes: scopes, ExpiresAt: now + accessTTL, Resource: resource}
 	p.refresh[refresh] = &Token{Token: refresh, ClientID: clientID, Scopes: scopes, ExpiresAt: now + refreshTTL, Resource: resource}
 	p.saveLocked()
