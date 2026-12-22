@@ -1108,10 +1108,14 @@ func printPassword() {
 }
 
 func pretty(cfg config.Config) string {
-	return marshalPrettyJSON(map[string]any{
+	fields := map[string]any{
 		"connect":    cfg.Connect,
 		"listenPort": cfg.ListenPort,
 		"workspace":  cfg.Workspace,
 		"language":   cfg.Language,
-	})
+	}
+	if len(cfg.Workspaces) > 0 {
+		fields["workspaces"] = cfg.Workspaces
+	}
+	return marshalPrettyJSON(fields)
 }
