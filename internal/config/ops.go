@@ -32,7 +32,7 @@ func (c Config) ToJSON() map[string]any {
 	if c.PublicBaseURL != "" {
 		public = c.PublicBaseURL
 	}
-	return map[string]any{
+	m := map[string]any{
 		"connect":       c.Connect,
 		"listenHost":    host,
 		"listenPort":    c.ListenPort,
@@ -41,6 +41,10 @@ func (c Config) ToJSON() map[string]any {
 		"workspace":     c.Workspace,
 		"language":      c.Language,
 	}
+	if len(c.Workspaces) > 0 {
+		m["workspaces"] = append([]string(nil), c.Workspaces...)
+	}
+	return m
 }
 
 // Write stores config.json as mode 0600.
@@ -155,7 +159,8 @@ var setKeys = map[string]string{
 	"connect": "connect", "port": "listenPort", "listenport": "listenPort", "listen-port": "listenPort",
 	"host": "listenHost", "listenhost": "listenHost", "listen-host": "listenHost",
 	"url": "publicBaseUrl", "publicurl": "publicBaseUrl", "public-url": "publicBaseUrl",
-	"workspace": "workspace", "hold": "holdMs", "holdms": "holdMs", "hold-ms": "holdMs",
+	"workspace": "workspace", "workspaces": "workspaces", "workspace-extra": "workspaces",
+	"hold": "holdMs", "holdms": "holdMs", "hold-ms": "holdMs",
 	"language": "language", "lang": "language", "locale": "language",
 }
 
@@ -175,7 +180,7 @@ func ParseSetPairs(pairs []string) (map[string]any, error) {
 		field, ok := setKeys[strings.ToLower(strings.TrimSpace(key))]
 		if !ok {
 			return nil, configErr("%s", i18n.T("err.unknown_key", map[string]any{
-				"key": key, "known": "connect, hold-ms, language, listen-host, port, public-url, workspace",
+				"key": key, "known": "connect, hold-ms, language, listen-host, port, public-url, workspace, workspaces",
 			}))
 		}
 		coerced, err := coerce(field, value)
@@ -195,6 +200,15 @@ func coerce(field, value string) (any, error) {
 			return nil, configErr("%s", i18n.T("err.field_int", map[string]any{"field": field, "value": value}))
 		}
 		return n, nil
+	}
+	if field == "workspaces" {
+		var out []string
+		for _, part := range strings.Split(text, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return out, nil
 	}
 	if (field == "publicBaseUrl" || field == "listenHost") && text == "" {
 		return nil, nil

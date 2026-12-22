@@ -37,6 +37,7 @@ type Config struct {
 	PublicBaseURL string
 	HoldMs        int
 	Workspace     string
+	Workspaces    []string
 	Language      string
 }
 
@@ -115,9 +116,10 @@ func Parse(data []byte) (Config, error) {
 		ListenHost    *string `json:"listenHost"`
 		ListenPort    *int    `json:"listenPort"`
 		PublicBaseURL *string `json:"publicBaseUrl"`
-		HoldMs        *int    `json:"holdMs"`
-		Workspace     *string `json:"workspace"`
-		Language      *string `json:"language"`
+		HoldMs        *int      `json:"holdMs"`
+		Workspace     *string   `json:"workspace"`
+		Workspaces    *[]string `json:"workspaces"`
+		Language      *string   `json:"language"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return Config{}, configErr("config has a field with the wrong type")
@@ -181,6 +183,23 @@ func Parse(data []byte) (Config, error) {
 		return Config{}, err
 	}
 
+	var workspaces []string
+	if raw.Workspaces != nil {
+		seen := map[string]bool{strings.ToLower(filepath.Clean(workspace)): true}
+		for _, item := range *raw.Workspaces {
+			expanded, err := ExpandWorkspace(item)
+			if err != nil {
+				return Config{}, err
+			}
+			key := strings.ToLower(filepath.Clean(expanded))
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			workspaces = append(workspaces, expanded)
+		}
+	}
+
 	language := "en"
 	if raw.Language != nil && strings.TrimSpace(*raw.Language) != "" {
 		language = strings.ToLower(strings.TrimSpace(*raw.Language))
@@ -196,6 +215,7 @@ func Parse(data []byte) (Config, error) {
 		PublicBaseURL: public,
 		HoldMs:        hold,
 		Workspace:     workspace,
+		Workspaces:    workspaces,
 		Language:      language,
 	}, nil
 }

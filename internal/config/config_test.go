@@ -79,3 +79,43 @@ func TestExpandWorkspaceWindowsEnvQuotesAndDollarDirs(t *testing.T) {
 		t.Fatalf("dollar dir corrupted: got %q, want %q", gotDollar, dollarDir)
 	}
 }
+
+func TestParseWorkspacesAndCompat(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GEMINI_HANDS_HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	cfg, err := Parse([]byte(`{"connect":"local","workspace":"~","workspaces":["D:\\", "~", "D:\\"],"listenPort":7676,"holdMs":45000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Workspace != home {
+		t.Fatalf("workspace %s, want %s", cfg.Workspace, home)
+	}
+	if len(cfg.Workspaces) != 1 || cfg.Workspaces[0] != "D:\\" {
+		t.Fatalf("workspaces %#v, want [D:\\] after dedup of ~ (same as main) and duplicate", cfg.Workspaces)
+	}
+	old, err := Parse([]byte(`{"connect":"local","listenPort":7676}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(old.Workspaces) != 0 {
+		t.Fatalf("old config must have empty Workspaces, got %#v", old.Workspaces)
+	}
+	if _, err := Parse([]byte(`{"connect":"local","workspaces":["relative/path"]}`)); err == nil {
+		t.Fatal("relative workspace must fail")
+	}
+}
+
+func TestToJSONIncludesWorkspaces(t *testing.T) {
+	cfg := Config{Connect: "local", ListenPort: 7676, HoldMs: 45000, Workspace: "D:\\", Workspaces: []string{"G:\\"}}
+	m := cfg.ToJSON()
+	v, ok := m["workspaces"].([]string)
+	if !ok || len(v) != 1 || v[0] != "G:\\" {
+		t.Fatalf("workspaces %#v", m["workspaces"])
+	}
+	cfg.Workspaces = nil
+	if _, ok := cfg.ToJSON()["workspaces"]; ok {
+		t.Fatal("empty workspaces should be omitted")
+	}
+}
