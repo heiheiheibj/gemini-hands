@@ -30,6 +30,10 @@ import (
 	"github.com/luckfu/gemini-hands/internal/version"
 )
 
+var serveRunner = runServe
+
+func launchBare() int { return serveRunner(nil) }
+
 func main() {
 	if codemode.IsWorker(os.Args[1:]) {
 		codemode.RunWorker()
@@ -37,11 +41,7 @@ func main() {
 	}
 	i18n.Activate()
 	if len(os.Args) < 2 {
-		if !isTTY() {
-			usage(os.Stderr)
-			os.Exit(2)
-		}
-		os.Exit(runTUI(false, false, resolveAuditLog("", false)))
+		os.Exit(launchBare())
 	}
 	switch os.Args[1] {
 	case "stdio":

@@ -16,6 +16,22 @@ import (
 	"github.com/luckfu/gemini-hands/internal/tunnel"
 )
 
+func TestLaunchBareDelegatesToServe(t *testing.T) {
+	orig := serveRunner
+	defer func() { serveRunner = orig }()
+	called := false
+	serveRunner = func(args []string) int {
+		called = true
+		if len(args) != 0 {
+			t.Fatalf("bare launch should pass no args, got %#v", args)
+		}
+		return 7
+	}
+	if code := launchBare(); code != 7 || !called {
+		t.Fatalf("launchBare code=%d called=%v, want 7/true", code, called)
+	}
+}
+
 func TestExtraWorkspacesFromFlagsAndEnv(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GEMINI_HANDS_HOME", dir)
