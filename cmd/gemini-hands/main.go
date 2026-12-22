@@ -578,14 +578,15 @@ func (s *stringSliceFlag) Set(val string) error {
 }
 
 type stdioFlags struct {
-	workspace   *string
-	hold        *int
-	auditLog    *string
-	noAuditLog  *bool
-	noSandbox   *bool
-	yolo        *bool
-	hideSecrets *bool
-	sandboxRO   stringSliceFlag
+	workspace      *string
+	workspaceExtra stringSliceFlag
+	hold           *int
+	auditLog       *string
+	noAuditLog     *bool
+	noSandbox      *bool
+	yolo           *bool
+	hideSecrets    *bool
+	sandboxRO      stringSliceFlag
 }
 
 func newStdioFlagSet(out io.Writer) (*flag.FlagSet, *stdioFlags) {
@@ -601,6 +602,7 @@ func newStdioFlagSet(out io.Writer) (*flag.FlagSet, *stdioFlags) {
 		hideSecrets: fs.Bool("sandbox-hide-secrets", false, "Opt-in (off by default; or GEMINI_HANDS_SANDBOX_HIDE_SECRETS=1). While Seatbelt or bubblewrap is active, hide the real home from run_command (the workspace, safe SSH config/known_hosts, and --sandbox-ro stay available; a workspace that is the home is not hidden) and drop secret-like env names (SECRET, TOKEN, PASSWORD, API_KEY, ACCESS_KEY, and similar; keeps PATH, HOME, and SSH_AUTH_SOCK). No effect on Windows or when the sandbox is off"),
 	}
 	fs.Var(&fl.sandboxRO, "sandbox-ro", "Extra host path allowed read-only inside the sandbox (repeatable)")
+	fs.Var(&fl.workspaceExtra, "workspace-extra", "Additional workspace directory with full read/write access (repeatable; also GEMINI_HANDS_WORKSPACES)")
 	fs.Usage = func() {
 		fmt.Fprintln(out, "Usage: gemini-hands stdio [flags]")
 		fmt.Fprintln(out, "")
@@ -640,22 +642,23 @@ func newStdioFlagSet(out io.Writer) (*flag.FlagSet, *stdioFlags) {
 }
 
 type serveFlags struct {
-	workspace   *string
-	hold        *int
-	port        *int
-	host        *string
-	stdio       *bool
-	setupUI     *bool
-	auditLog    *string
-	noAuditLog  *bool
-	noSandbox   *bool
-	yolo        *bool
-	hideSecrets *bool
-	sandboxRO   stringSliceFlag
-	cfToken     *string
-	protocol    *string
-	proxy       *string
-	bearerToken *string
+	workspace      *string
+	workspaceExtra stringSliceFlag
+	hold           *int
+	port           *int
+	host           *string
+	stdio          *bool
+	setupUI        *bool
+	auditLog       *string
+	noAuditLog     *bool
+	noSandbox      *bool
+	yolo           *bool
+	hideSecrets    *bool
+	sandboxRO      stringSliceFlag
+	cfToken        *string
+	protocol       *string
+	proxy          *string
+	bearerToken    *string
 }
 
 type serveTunnelOpts struct {
@@ -686,6 +689,7 @@ func newServeFlagSet(out io.Writer) (*flag.FlagSet, *serveFlags) {
 		bearerToken: fs.String("bearer-token", "", "Static Bearer token accepted on /mcp alongside OAuth (or env GEMINI_HANDS_BEARER_TOKEN)"),
 	}
 	fs.Var(&fl.sandboxRO, "sandbox-ro", "Extra host path allowed read-only inside the sandbox (repeatable)")
+	fs.Var(&fl.workspaceExtra, "workspace-extra", "Additional workspace directory with full read/write access (repeatable; also GEMINI_HANDS_WORKSPACES)")
 	fs.Usage = func() {
 		fmt.Fprintln(out, "Usage: gemini-hands serve [flags]")
 		fmt.Fprintln(out, "")
@@ -713,6 +717,9 @@ func runStdio(args []string) int {
 	if code != 0 {
 		return code
 	}
+	if len(fl.workspaceExtra) > 0 {
+		cfg.Workspaces = expandWorkspaceList(fl.workspaceExtra)
+	}
 	auditPath := resolveAuditLog(*fl.auditLog, *fl.noAuditLog)
 	return serveStdio(cfg, auditPath, *fl.noSandbox, *fl.yolo, *fl.hideSecrets, resolveSandboxRO(fl.sandboxRO))
 }
@@ -731,6 +738,9 @@ func runServe(args []string) int {
 		cfg, code := resolve(*fl.workspace, *fl.hold, 0)
 		if code != 0 {
 			return code
+		}
+		if len(fl.workspaceExtra) > 0 {
+			cfg.Workspaces = expandWorkspaceList(fl.workspaceExtra)
 		}
 		return serveStdio(cfg, auditPath, *fl.noSandbox, *fl.yolo, *fl.hideSecrets, sandboxRO)
 	}
@@ -756,6 +766,9 @@ func runServe(args []string) int {
 			return 1
 		}
 		cfg.Workspace = expanded
+	}
+	if len(fl.workspaceExtra) > 0 {
+		cfg.Workspaces = expandWorkspaceList(fl.workspaceExtra)
 	}
 	if *fl.hold != 0 {
 		cfg.HoldMs = *fl.hold
@@ -1036,6 +1049,23 @@ func resolveAuditLog(flagPath string, disable bool) string {
 	return filepath.Join(config.Dir(), "audit.jsonl")
 }
 
+func expandWorkspaceList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			continue
+		}
+		expanded, err := config.ExpandWorkspace(trimmed)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			continue
+		}
+		out = append(out, expanded)
+	}
+	return out
+}
+
 func resolve(workspace string, hold, port int) (config.Config, int) {
 	cfg, err := config.Load()
 	if errors.Is(err, config.ErrNotFound) {
@@ -1052,6 +1082,9 @@ func resolve(workspace string, hold, port int) (config.Config, int) {
 			return config.Config{}, 1
 		}
 		cfg.Workspace = expanded
+	}
+	if env := strings.TrimSpace(os.Getenv("GEMINI_HANDS_WORKSPACES")); env != "" {
+		cfg.Workspaces = expandWorkspaceList(filepath.SplitList(env))
 	}
 	if hold != 0 {
 		cfg.HoldMs = hold

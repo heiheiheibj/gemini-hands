@@ -16,6 +16,31 @@ import (
 	"github.com/luckfu/gemini-hands/internal/tunnel"
 )
 
+func TestExtraWorkspacesFromFlagsAndEnv(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GEMINI_HANDS_HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("GEMINI_HANDS_WORKSPACES", "D:\\;G:\\")
+	cfg, code := resolve("", 0, 0)
+	if code != 0 {
+		t.Fatalf("resolve failed: %d", code)
+	}
+	if len(cfg.Workspaces) != 2 || cfg.Workspaces[0] != "D:\\" || cfg.Workspaces[1] != "G:\\" {
+		t.Fatalf("env workspaces %#v", cfg.Workspaces)
+	}
+	if err := os.WriteFile(config.Path(), []byte(`{"connect":"local","workspace":"~","workspaces":["C:\\"],"listenPort":7676,"holdMs":45000}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, code := resolve("", 0, 0)
+	if code != 0 {
+		t.Fatalf("resolve failed: %d", code)
+	}
+	if len(cfg2.Workspaces) != 2 || cfg2.Workspaces[0] != "D:\\" || cfg2.Workspaces[1] != "G:\\" {
+		t.Fatalf("env should override config workspaces: %#v", cfg2.Workspaces)
+	}
+}
+
 func TestDevNullIsNotATTY(t *testing.T) {
 	file, err := os.Open(os.DevNull)
 	if err != nil {
