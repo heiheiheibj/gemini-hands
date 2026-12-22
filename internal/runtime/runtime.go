@@ -15,8 +15,9 @@ const sessionIdle = 2 * time.Hour
 
 // Runtime is the process-wide tool state for one workspace.
 type Runtime struct {
-	HoldMs    int
-	Workspace string
+	HoldMs     int
+	Workspace  string
+	Workspaces []string // canonical extra roots, in addition to Workspace
 
 	mu                 sync.Mutex
 	sessions           map[string]*Session
@@ -61,13 +62,28 @@ type notice struct {
 }
 
 // New returns a runtime for workspace. holdMs is how long a non-daemon command may block.
-func New(holdMs int, workspace string) *Runtime {
+func New(holdMs int, workspace string, workspaces ...string) *Runtime {
 	if holdMs <= 0 {
 		holdMs = 45_000
+	}
+	roots := []string{Canonical(workspace)}
+	for _, w := range workspaces {
+		c := Canonical(w)
+		dup := false
+		for _, r := range roots {
+			if SamePath(c, r) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			roots = append(roots, c)
+		}
 	}
 	return &Runtime{
 		HoldMs:             holdMs,
 		Workspace:          workspace,
+		Workspaces:         roots[1:],
 		sessions:           make(map[string]*Session),
 		memories:           make(map[string]map[string]MemoryEntry),
 		plans:              make(map[string]*Plan),
@@ -208,6 +224,13 @@ func (rt *Runtime) Root() string {
 	return Canonical(rt.Workspace)
 }
 
+// Roots returns all canonical workspace directories (main first).
+func (rt *Runtime) Roots() []string {
+	out := []string{Canonical(rt.Workspace)}
+	out = append(out, rt.Workspaces...)
+	return out
+}
+
 // Session returns the session for an MCP session id, creating it when needed.
 // owner, when non-empty, names the authenticated OAuth client behind the
 // request. Sessions with the same owner share write claims. An empty owner
@@ -345,11 +368,12 @@ func (rt *Runtime) EnsureAllowed(path string) (string, error) {
 	if guard.IsSensitive(cleaned) || guard.IsSensitive(path) {
 		return "", toolerr.Newf("Access to sensitive path %s is denied", path)
 	}
-	root := rt.Root()
-	if !SamePath(cleaned, root) && !Within(cleaned, root) {
-		return "", toolerr.Newf("Path %s is outside the configured workspace (%s)", path, root)
+	for _, root := range rt.Roots() {
+		if SamePath(cleaned, root) || Within(cleaned, root) {
+			return cleaned, nil
+		}
 	}
-	return cleaned, nil
+	return "", toolerr.Newf("Path %s is outside the configured workspaces (%s)", path, strings.Join(rt.Roots(), ", "))
 }
 
 // WithPath runs fn while holding the lock for a canonical path.

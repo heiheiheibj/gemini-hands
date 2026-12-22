@@ -52,6 +52,32 @@ func TestSensitivePathInsideWorkspaceIsDenied(t *testing.T) {
 	}
 }
 
+func TestEnsureAllowedAcrossWorkspaces(t *testing.T) {
+	main := t.TempDir()
+	extra := t.TempDir()
+	outside := t.TempDir()
+	rt := New(1000, main, extra)
+	if rt.Root() != Canonical(main) {
+		t.Fatalf("root must stay the main workspace: %s", rt.Root())
+	}
+	roots := rt.Roots()
+	if len(roots) != 2 || roots[0] != Canonical(main) || roots[1] != Canonical(extra) {
+		t.Fatalf("roots %#v", roots)
+	}
+	for _, p := range []string{main, filepath.Join(main, "a.txt"), extra, filepath.Join(extra, "b.txt")} {
+		if _, err := rt.EnsureAllowed(p); err != nil {
+			t.Fatalf("path %s should be allowed: %v", p, err)
+		}
+	}
+	if _, err := rt.EnsureAllowed(filepath.Join(outside, "c.txt")); err == nil {
+		t.Fatal("outside path should be denied")
+	}
+	rt1 := New(1000, main)
+	if len(rt1.Roots()) != 1 {
+		t.Fatalf("single-arg New should yield one root, got %#v", rt1.Roots())
+	}
+}
+
 func TestClaimBlocksTheOtherSession(t *testing.T) {
 	root := t.TempDir()
 	rt := New(1000, root)
