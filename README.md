@@ -299,7 +299,10 @@ gemini-hands config set port=7676
 gemini-hands config set public-url=https://space.example.com
 gemini-hands config set workspace=~/project connect=local
 gemini-hands config set language=zh
+gemini-hands config set workspaces=D:\,G:\    # extra workspaces (comma-separated)
 ```
+
+Extra workspaces can also be added with the repeatable `--workspace-extra <dir>` flag on `serve` / `stdio`, or the `GEMINI_HANDS_WORKSPACES` environment variable (`;` on Windows, `:` on Unix). The main directory stays `workspace`; extras have identical permissions (read, write, search, commands). A bare launch with no arguments starts the server directly when a config exists; use `gemini-hands setup` or `serve --setup` to edit config.
 
 Keys for `config set`: `connect`, `port`, `workspace`, `public-url`, `listen-host`, `hold-ms`, `language`, `cf-token`, `cf-protocol`, `cf-proxy`, `bearer-token`. Switching `connect` clears the old public URL so Tailscale / Cloudflare can request a new one.
 
@@ -338,7 +341,8 @@ Files live in `~/.gemini-hands/` (`GEMINI_HANDS_HOME` overrides). If only `~/.ge
 | `listenPort` | Local port | `7676` |
 | `listenHost` | Usually omit. `public` defaults to `0.0.0.0`, others `127.0.0.1` | `null` |
 | `publicBaseUrl` | HTTPS origin, no `/mcp`. Tailscale / Cloudflare may be empty | `null` |
-| `workspace` | Starting directory for `run_command` | home |
+| `workspace` | Main workspace (also the `run_command` start directory and skills index base) | home |
+| `workspaces` | Extra workspace directories, equal read/write peers of `workspace`; omit for old configs | `[]` |
 | `holdMs` | How long to wait before returning a task id | `45000` (500–55000) |
 | `language` | `zh` or `en` for UI and terminal copy | `en` |
 
@@ -476,6 +480,7 @@ curl -sS "$(gemini-hands url | sed 's|/mcp$||')/healthz"
 | `GEMINI_HANDS_SANDBOX_RO` | Extra read-only host paths for sandbox (path-list separated, same as `--sandbox-ro`) |
 | `GEMINI_HANDS_SANDBOX_HIDE_SECRETS` | `1` opts in, while the OS sandbox is active, to hiding the real home and dropping secret-like environment variables (same as `--sandbox-hide-secrets`). Off by default. No effect on Windows or when the sandbox is off. See Command sandbox for the name rule and the workspace exception |
 | `GEMINI_HANDS_AUDIT_LOG` | Audit JSONL path, or `off` / `none` to disable. Default `~/.gemini-hands/audit.jsonl` |
+| `GEMINI_HANDS_WORKSPACES` | Extra workspace directories (path-list separated: `;` on Windows, `:` on Unix), overrides `workspaces` in config |
 | `GEMINI_HANDS_NO_LOGIN_PATH` | `1` skips probing the Unix login shell `PATH` for GUI launches |
 | `GEMINI_HANDS_CLOUDFLARED` | Explicit path to the `cloudflared` binary |
 | `GEMINI_HANDS_TUNNEL_PROTOCOL` | Cloudflare tunnel protocol (`auto`, `http2`, `quic`) |

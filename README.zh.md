@@ -299,7 +299,10 @@ gemini-hands config set port=7676
 gemini-hands config set public-url=https://space.example.com
 gemini-hands config set workspace=~/项目 connect=local
 gemini-hands config set language=zh
+gemini-hands config set workspaces=D:\,G:\    # 额外工作目录（逗号分隔）
 ```
+
+多个工作目录也可以用 `serve` / `stdio` 的可重复参数 `--workspace-extra <目录>` 追加，或设环境变量 `GEMINI_HANDS_WORKSPACES`（Windows 用 `;`，Unix 用 `:` 分隔）。主目录仍是 `workspace`，额外目录与它权限完全相同（读写、搜索、命令）。无参数裸启动时，只要已有配置就直接启动服务；改配置用 `gemini-hands setup` 或 `serve --setup`。
 
 `config set` 可写：`connect`、`port`、`workspace`、`public-url`、`listen-host`、`hold-ms`、`language`、`cf-token`、`cf-protocol`、`cf-proxy`、`bearer-token`。切换接法会清掉旧公网地址，让 Tailscale / Cloudflare 重新开通。
 
@@ -338,7 +341,8 @@ gemini-hands init --connect public --public-url https://space.example.com --port
 | `listenPort` | 本机端口 | `7676` |
 | `listenHost` | 一般不用填。`public` 默认 `0.0.0.0`，其余 `127.0.0.1` | `null` |
 | `publicBaseUrl` | https 根地址，不要带 `/mcp`。Tailscale / Cloudflare 可留空 | `null` |
-| `workspace` | `run_command` 的起始目录 | 家目录 |
+| `workspace` | 主工作目录（也是 `run_command` 起始目录与技能索引基准） | 家目录 |
+| `workspaces` | 额外工作目录数组，和 `workspace` 平级、都可读写；旧配置可省略 | `[]` |
 | `holdMs` | 返回 task id 前最多等多少毫秒 | `45000`（500–55000） |
 | `language` | 界面语言 `zh` 或 `en` | `en` |
 
@@ -476,6 +480,7 @@ curl -sS "$(gemini-hands url | sed 's|/mcp$||')/healthz"
 | `GEMINI_HANDS_SANDBOX_RO` | 额外只读放行给沙箱的宿主机路径（按路径分隔符拼接，等同 `--sandbox-ro`） |
 | `GEMINI_HANDS_SANDBOX_HIDE_SECRETS` | 设为 `1` 时，在操作系统沙箱开启的前提下隐藏真实家目录并丢掉名字像密钥的环境变量（等同 `--sandbox-hide-secrets`）。默认关闭。Windows 上或沙箱关闭时无效。匹配规则和工作区例外见「命令沙箱」 |
 | `GEMINI_HANDS_AUDIT_LOG` | 审计 JSONL 路径，或 `off` / `none` 关闭。默认 `~/.gemini-hands/audit.jsonl` |
+| `GEMINI_HANDS_WORKSPACES` | 额外工作目录列表（路径分隔符分隔：Windows `;`，Unix `:`），覆盖配置里的 `workspaces` |
 | `GEMINI_HANDS_NO_LOGIN_PATH` | 设为 `1` 时不为图形界面启动去探测 Unix 登录 shell 的 `PATH` |
 | `GEMINI_HANDS_CLOUDFLARED` | 显式指定 `cloudflared` 二进制路径 |
 | `GEMINI_HANDS_TUNNEL_PROTOCOL` | Cloudflare 隧道协议（`auto` / `http2` / `quic`） |
