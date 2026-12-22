@@ -95,7 +95,7 @@ func RunCommandContext(ctx context.Context, rt *Runtime, session *Session, comma
 	if rt.SandboxActive() {
 		hideSecrets = rt.SandboxHideSecrets()
 		sandboxHome = rt.SandboxHome()
-		wrapped, sErr := wrapSandboxCommand(cmd, workspace, sandboxHome, rt.SandboxReadOnly(), rt.auditDeniedPaths(), hideSecrets)
+		wrapped, sErr := wrapSandboxCommand(cmd, workspace, sandboxHome, rt.SandboxReadOnly(), rt.auditDeniedPaths(), hideSecrets, rt.Workspaces...)
 		if sErr != nil {
 			return "", toolerr.Newf("run_command sandbox failed: %s", sErr.Error())
 		}

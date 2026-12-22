@@ -7,6 +7,17 @@ import (
 	"testing"
 )
 
+func TestSeatbeltProfileAllowsExtraWorkspace(t *testing.T) {
+	extra := Canonical("/work/extra")
+	profile := seatbeltProfile(seatbeltOptions{
+		Workspace:  "/work/main",
+		Workspaces: []string{"/work/extra"},
+	})
+	if !strings.Contains(profile, `(subpath "`+sbplString(extra)+`")`) {
+		t.Fatalf("extra workspace must be writable (want subpath %s):\n%s", extra, profile)
+	}
+}
+
 func TestSeatbeltProfileA1VirtualHomeAndSSH(t *testing.T) {
 	vhome := "/tmp/sb-home-123"
 	canonVhome := Canonical(vhome)

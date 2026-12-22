@@ -54,7 +54,7 @@ func sandboxName() string {
 	return "bwrap"
 }
 
-func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, auditDenied []string, hideSecrets bool) (*exec.Cmd, error) {
+func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, auditDenied []string, hideSecrets bool, workspaces ...string) (*exec.Cmd, error) {
 	bin := usableBwrapPath()
 	if bin == "" {
 		return cmd, nil
@@ -62,6 +62,9 @@ func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, a
 	home, _ := os.UserHomeDir()
 	deny := append([]string{}, guard.SensitiveRoots()...)
 	deny = append(deny, personalDenyPaths(home, workspace)...)
+	for _, w := range workspaces {
+		deny = append(deny, personalDenyPaths(home, w)...)
+	}
 
 	var masks []bwrapMask
 	// 1. Mask sensitive roots (incl. ~/.ssh) and personal directories.
@@ -81,6 +84,6 @@ func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, a
 	if hideSecrets {
 		hideHome, _ = os.UserHomeDir()
 	}
-	args := buildBwrapArgs(workspace, sandboxHome, hideHome, masks, cmd.Path, tail)
+	args := buildBwrapArgs(workspace, sandboxHome, hideHome, masks, cmd.Path, tail, workspaces...)
 	return exec.Command(bin, args...), nil
 }

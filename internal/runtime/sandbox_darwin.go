@@ -58,10 +58,13 @@ func sandboxName() string {
 	return "seatbelt"
 }
 
-func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, auditDenied []string, hideSecrets bool) (*exec.Cmd, error) {
+func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, auditDenied []string, hideSecrets bool, workspaces ...string) (*exec.Cmd, error) {
 	home, _ := os.UserHomeDir()
 	deny := append([]string{}, seatbeltSensitivePaths()...)
 	deny = append(deny, personalDenyPaths(home, workspace)...)
+	for _, w := range workspaces {
+		deny = append(deny, personalDenyPaths(home, w)...)
+	}
 	hideHome := ""
 	if hideSecrets {
 		hideHome = home
@@ -69,6 +72,7 @@ func wrapSandboxCommand(cmd *exec.Cmd, workspace, sandboxHome string, extraRO, a
 
 	profile := seatbeltProfile(seatbeltOptions{
 		Workspace:         workspace,
+		Workspaces:        workspaces,
 		SandboxHome:       sandboxHome,
 		TempDirs:          defaultTempDirs(),
 		DenyPaths:         deny,

@@ -276,3 +276,13 @@ func TestBuildBwrapArgsHideHomeUnderWSLMnt(t *testing.T) {
 		t.Fatalf("config dir under the WSL-hidden home should not be recreated: %q", args)
 	}
 }
+
+func TestBuildBwrapArgsBindsExtraWorkspace(t *testing.T) {
+	pinWSL(t, false)
+	extra := Canonical("/work/extra")
+	args := buildBwrapArgs("/work/main", "", "", nil, "/bin/sh", []string{"-c", "true"}, "/work/extra")
+	joined := strings.Join(args, "\x00")
+	if !strings.Contains(joined, "--bind\x00"+extra+"\x00"+extra) {
+		t.Fatalf("extra workspace must be bound writable (want %s): %q", extra, args)
+	}
+}

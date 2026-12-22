@@ -7,6 +7,7 @@ import (
 
 type seatbeltOptions struct {
 	Workspace         string
+	Workspaces        []string
 	SandboxHome       string
 	TempDirs          []string
 	DenyPaths         []string
@@ -39,6 +40,17 @@ func seatbeltProfile(opts seatbeltOptions) string {
 	b.WriteString("(allow file-write*\n")
 	b.WriteString(`    (subpath "` + sbplString(ws) + "\")\n")
 	seenAllow := map[string]struct{}{ws: {}}
+	for _, extra := range opts.Workspaces {
+		c := Canonical(extra)
+		if c == "" {
+			continue
+		}
+		if _, ok := seenAllow[c]; ok {
+			continue
+		}
+		seenAllow[c] = struct{}{}
+		b.WriteString(`    (subpath "` + sbplString(c) + "\")\n")
+	}
 	if vhome != "" {
 		b.WriteString(`    (subpath "` + sbplString(vhome) + "\")\n")
 		seenAllow[vhome] = struct{}{}
@@ -101,6 +113,12 @@ func appendSeatbeltHomeHide(b *strings.Builder, opts seatbeltOptions, ws, vhome 
 	var reopen []string
 	if ws != "" && (ws == home || Within(ws, home)) {
 		reopen = append(reopen, ws)
+	}
+	for _, extra := range opts.Workspaces {
+		c := Canonical(extra)
+		if c != "" && (c == home || Within(c, home)) {
+			reopen = append(reopen, c)
+		}
 	}
 	if vhome != "" && (vhome == home || Within(vhome, home)) {
 		reopen = append(reopen, vhome)

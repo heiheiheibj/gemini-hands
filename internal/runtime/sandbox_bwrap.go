@@ -77,7 +77,7 @@ func collectBwrapReadOnly(workspace string, paths []string, statFn func(string) 
 	return out
 }
 
-func buildBwrapArgs(workspace, sandboxHome, hideHome string, masks []bwrapMask, cmdPath string, cmdArgs []string) []string {
+func buildBwrapArgs(workspace, sandboxHome, hideHome string, masks []bwrapMask, cmdPath string, cmdArgs []string, workspaces ...string) []string {
 	ws := Canonical(workspace)
 	args := []string{
 		"--ro-bind", "/", "/",
@@ -94,6 +94,12 @@ func buildBwrapArgs(workspace, sandboxHome, hideHome string, masks []bwrapMask, 
 		args = append(args, "--tmpfs", hiddenHome)
 	}
 	args = append(args, "--bind", ws, ws)
+	for _, extra := range workspaces {
+		c := Canonical(extra)
+		if c != "" && c != ws {
+			args = append(args, "--bind", c, c)
+		}
+	}
 	if strings.TrimSpace(sandboxHome) != "" {
 		vhome := Canonical(sandboxHome)
 		args = append(args, "--bind", vhome, vhome, "--setenv", "HOME", vhome)
