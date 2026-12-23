@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/luckfu/gemini-hands/internal/config"
 	"github.com/luckfu/gemini-hands/internal/diag"
@@ -56,7 +57,22 @@ func ReportWithOptions(netCheck bool) (int, string) {
 		pub := resolvePublicURLForDiag(endpoint, live)
 		funnelOK := len(errors) == 0 && pub != ""
 		rep := diag.Run(pub, funnelOK)
-		lines = append(lines, "", diag.FormatReport(rep))
+		toolErrs := diag.ReadRecentToolErrors("", 5, 30*time.Minute)
+		lastToolErr := ""
+		if len(toolErrs) > 0 {
+			lastToolErr = toolErrs[0].Tool + ": " + toolErrs[0].Output
+		}
+		rc := diag.ClassifyRootCause(diag.RootCauseInput{
+			ServerRunning:  live != nil,
+			Connect:        cfg.Connect,
+			FunnelOK:       funnelOK,
+			Report:         &rep,
+			RecentToolErrs: len(toolErrs),
+			LastToolErr:    lastToolErr,
+		})
+		lines = append(lines, "", diag.FormatReport(rep),
+			"综合判定: ["+strings.ToUpper(rc.Level)+"] "+rc.Title+" — "+rc.Summary,
+			"建议操作: "+rc.Action)
 		if !rep.Healthy() {
 			code = 1
 		}

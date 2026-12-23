@@ -3,6 +3,7 @@ package runtime
 import (
 	"os"
 	"path/filepath"
+	stdruntime "runtime"
 	"strings"
 	"testing"
 )
@@ -19,9 +20,10 @@ func TestRealHomeHidePath(t *testing.T) {
 		{ws: "/home", want: false},
 		{ws: "/", want: false},
 	}
+	wantHome := Canonical(home)
 	for _, tc := range cases {
 		got, ok := realHomeHidePath(tc.ws, home)
-		if ok != tc.want || (ok && got != home) {
+		if ok != tc.want || (ok && got != wantHome) {
 			t.Fatalf("realHomeHidePath(%q, %q) = %q, %v; want hide=%v", tc.ws, home, got, ok, tc.want)
 		}
 	}
@@ -124,6 +126,7 @@ func TestCommandEnvKeepsVirtualHomeWhenSecretsDropped(t *testing.T) {
 	vhome := Canonical(t.TempDir())
 	ws := filepath.Join(realHome, "proj")
 	t.Setenv("HOME", realHome)
+	t.Setenv("USERPROFILE", realHome)
 	t.Setenv("OPENAI_API_KEY", "sk-test-secret-value")
 
 	env := commandEnv(ws, vhome, true, nil)
@@ -169,7 +172,11 @@ func TestHideSecretsDoesNotFilterEnvWhenSandboxInactive(t *testing.T) {
 	if rt.SandboxActive() {
 		t.Fatal("sandbox should be inactive")
 	}
-	text, err := RunCommand(rt, rt.Session("nosb"), "printenv OPENAI_API_KEY; printenv SSH_AUTH_SOCK", false, 5000, false)
+	envCmd := "printenv OPENAI_API_KEY; printenv SSH_AUTH_SOCK"
+	if stdruntime.GOOS == "windows" {
+		envCmd = "echo %OPENAI_API_KEY% && echo %SSH_AUTH_SOCK%"
+	}
+	text, err := RunCommand(rt, rt.Session("nosb"), envCmd, false, 5000, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#eef4ff"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect width="920" height="340" rx="16" fill="url(#bg)" stroke="#dbeafe" stroke-width="1.5"/>
+
+  <text x="460" y="38" text-anchor="middle" font-size="20" font-weight="700" fill="#0f172a">新手 3 步上手流程（无需自己买域名、不用配反代）</text>
+  <text x="460" y="60" text-anchor="middle" font-size="13" fill="#475569">按顺序做完这 3 步，网页版 Gemini 就能直接读写你指定的本地目录并运行命令</text>
+
+  <!-- Step 1 -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="82" width="262" height="226" rx="12" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.5"/>
+  </g>
+  <rect x="28" y="82" width="262" height="40" rx="12" fill="#1d4ed8"/>
+  <rect x="28" y="106" width="262" height="16" fill="#1d4ed8"/>
+  <circle cx="52" cy="102" r="12" fill="#ffffff"/>
+  <text x="52" y="107" text-anchor="middle" font-size="13" font-weight="700" fill="#1d4ed8">1</text>
+  <text x="74" y="107" font-size="14" font-weight="700" fill="#ffffff">选连接方式（自动给域名）</text>
+
+  <text x="44" y="148" font-size="13" font-weight="700" fill="#0f172a">首次运行：gemini-hands.exe</text>
+  <rect x="44" y="160" width="230" height="58" rx="8" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="54" y="180" font-size="12" font-weight="700" fill="#1e40af">推荐 A：Tailscale（固定地址）</text>
+  <text x="54" y="198" font-size="11.5" fill="#334155">装好 Tailscale 登录即可，重启地址不变</text>
+  <text x="54" y="212" font-size="11" fill="#64748b">例：https://你的电脑.ts.net/mcp</text>
+
+  <rect x="44" y="226" width="230" height="58" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="54" y="246" font-size="12" font-weight="700" fill="#166534">推荐 B：Cloudflare（免账号试玩）</text>
+  <text x="54" y="264" font-size="11.5" fill="#334155">不用注册，域名留空自动分配公网地址</text>
+  <text x="54" y="278" font-size="11" fill="#64748b">例：https://xxx.trycloudflare.com/mcp</text>
+
+  <text x="44" y="300" font-size="11.5" font-weight="700" fill="#dc2626">★ 「公网域名」一栏直接留空即可！</text>
+
+  <!-- Arrow 1->2 -->
+  <line x1="296" y1="195" x2="322" y2="195" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 2 -->
+  <g filter="url(#shadow)">
+    <rect x="329" y="82" width="262" height="226" rx="12" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.5"/>
+  </g>
+  <rect x="329" y="82" width="262" height="40" rx="12" fill="#0f766e"/>
+  <rect x="329" y="106" width="262" height="16" fill="#0f766e"/>
+  <circle cx="353" cy="102" r="12" fill="#ffffff"/>
+  <text x="353" y="107" text-anchor="middle" font-size="13" font-weight="700" fill="#0f766e">2</text>
+  <text x="375" y="107" font-size="14" font-weight="700" fill="#ffffff">填工作目录（划定权限范围）</text>
+
+  <text x="345" y="148" font-size="13" font-weight="700" fill="#0f172a">Gemini 只能访问你填的目录</text>
+  <rect x="345" y="160" width="230" height="44" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="355" y="178" font-size="11.5" font-weight="700" fill="#334155">主目录（workspace）：</text>
+  <text x="355" y="195" font-size="12" font-family="Consolas,monospace" fill="#0f766e">D:\my-project</text>
+
+  <rect x="345" y="212" width="230" height="46" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="355" y="230" font-size="11.5" font-weight="700" fill="#334155">额外目录（可选，逗号隔开）：</text>
+  <text x="355" y="248" font-size="12" font-family="Consolas,monospace" fill="#0f766e">D:\docs, G:\assets</text>
+
+  <text x="345" y="278" font-size="11.5" fill="#475569">• 目录外的文件默认不可读写，安全可控</text>
+  <text x="345" y="296" font-size="11.5" fill="#475569">• 以后随时可在 /web/config 网页里改</text>
+
+  <!-- Arrow 2->3 -->
+  <line x1="597" y1="195" x2="623" y2="195" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 3 -->
+  <g filter="url(#shadow)">
+    <rect x="630" y="82" width="262" height="226" rx="12" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.5"/>
+  </g>
+  <rect x="630" y="82" width="262" height="40" rx="12" fill="#7c3aed"/>
+  <rect x="630" y="106" width="262" height="16" fill="#7c3aed"/>
+  <circle cx="654" cy="102" r="12" fill="#ffffff"/>
+  <text x="654" y="107" text-anchor="middle" font-size="13" font-weight="700" fill="#7c3aed">3</text>
+  <text x="676" y="107" font-size="14" font-weight="700" fill="#ffffff">复制 2 个值粘进 Gemini</text>
+
+  <text x="646" y="148" font-size="12.5" fill="#334155">打开 Gemini → 扩展/Connectors →</text>
+  <text x="646" y="166" font-size="12.5" font-weight="700" fill="#6d28d9">+ Custom（自定义 MCP）</text>
+
+  <rect x="646" y="178" width="230" height="42" rx="8" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="656" y="196" font-size="11.5" font-weight="700" fill="#5b21b6">① MCP Server URL（托盘右键复制）</text>
+  <text x="656" y="212" font-size="11" font-family="Consolas,monospace" fill="#334155">https://xxx.../mcp</text>
+
+  <rect x="646" y="226" width="230" height="42" rx="8" fill="#fefce8" stroke="#fde047"/>
+  <text x="656" y="244" font-size="11.5" font-weight="700" fill="#854d0e">② 弹出授权页时粘贴「主人密码」</text>
+  <text x="656" y="260" font-size="11" fill="#475569">托盘右键点「复制主人密码」直接粘贴</text>
+
+  <text x="646" y="288" font-size="11.5" fill="#475569">• Client ID / Secret 两栏保持空白</text>
+  <text x="646" y="303" font-size="11.5" font-weight="700" fill="#16a34a">✓ 授权通过即可在对话中 @Gemini Hands</text>
+</svg>

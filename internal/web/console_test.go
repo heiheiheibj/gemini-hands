@@ -6,6 +6,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -173,5 +174,58 @@ func TestStatusConfigStopAndCSRF(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if !stopped.Load() {
 		t.Fatal("expected OnStop callback to be invoked")
+	}
+}
+
+func TestWebRestartAndToolErrorsPanel(t *testing.T) {
+	dir := t.TempDir()
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	if err := os.WriteFile(auditPath, []byte(`{"ts":"2026-12-23T19:00:00+08:00","session":"s1","tool":"write_file","args":"{\"Path\":\"C:/bad\"}","output":"outside workspace","isError":true}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rt := runtime.New(1000, dir)
+	gate := NewGate("secret-owner", rt, false)
+	var restarted atomic.Bool
+	gate.ConfigureConsole(ConsoleOptions{
+		Version:   "0.1.13",
+		Connect:   "tailscale",
+		Workspace: dir,
+		AuditPath: auditPath,
+		OnRestart: func() { restarted.Store(true) },
+	})
+	mux := http.NewServeMux()
+	gate.Routes(mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+	resp, err := client.PostForm(ts.URL+"/web/login", url.Values{"owner_token": {"secret-owner"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	stResp, err := client.Get(ts.URL + "/web/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stBody, _ := io.ReadAll(stResp.Body)
+	stResp.Body.Close()
+	if !strings.Contains(string(stBody), "outside workspace") || !strings.Contains(string(stBody), "连接与运行自检结论") {
+		t.Fatalf("/web/status missing tool error or root-cause banner: %s", string(stBody))
+	}
+
+	rstResp, err := client.Post(ts.URL+"/web/restart", "application/x-www-form-urlencoded", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rstResp.Body.Close()
+	if rstResp.StatusCode != http.StatusOK {
+		t.Fatalf("/web/restart status %d", rstResp.StatusCode)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if !restarted.Load() {
+		t.Fatal("expected OnRestart callback to be invoked")
 	}
 }

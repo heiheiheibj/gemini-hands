@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="920" height="390" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif">
+  <defs>
+    <filter id="menuShadow" x="-8%" y="-6%" width="116%" height="114%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="920" height="390" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <text x="36" y="40" font-size="18" font-weight="700" fill="#0f172a">Windows 系统托盘（后台静默运行，零黑框干扰）</text>
+  <text x="36" y="62" font-size="12.5" fill="#475569">使用 scripts\start-bg.vbs 或开启「开机自动启动」后，服务会在右下角托盘常驻</text>
+
+  <!-- Left: Status Legend -->
+  <rect x="36" y="88" width="330" height="196" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="54" y="114" font-size="13.5" font-weight="700" fill="#0f172a">托盘圆点三色含义</text>
+
+  <circle cx="66" cy="146" r="9" fill="#2e7d32"/>
+  <text x="86" y="143" font-size="12.5" font-weight="700" fill="#166534">绿色：服务与隧道正常</text>
+  <text x="86" y="160" font-size="11.5" fill="#475569">双击直接打开 /web/status 状态页</text>
+
+  <circle cx="66" cy="198" r="9" fill="#f9a825"/>
+  <text x="86" y="195" font-size="12.5" font-weight="700" fill="#92400e">黄色：有待审批的高危命令</text>
+  <text x="86" y="212" font-size="11.5" fill="#475569">自动弹气泡提醒，双击直达 /web 审批页</text>
+
+  <circle cx="66" cy="250" r="9" fill="#c62828"/>
+  <text x="86" y="247" font-size="12.5" font-weight="700" fill="#991b1b">红色：Tailscale 隧道异常</text>
+  <text x="86" y="264" font-size="11.5" fill="#475569">每 2 分钟自动巡检 + 休眠唤醒 3 秒自愈</text>
+
+  <!-- Taskbar Mockup -->
+  <rect x="36" y="308" width="330" height="44" rx="8" fill="#1e293b"/>
+  <text x="54" y="335" font-size="12" fill="#94a3b8">Windows 任务栏右下角</text>
+  <rect x="242" y="317" width="32" height="26" rx="5" fill="#334155" stroke="#60a5fa"/>
+  <circle cx="258" cy="330" r="7" fill="#2e7d32"/>
+  <text x="286" y="335" font-size="11.5" fill="#cbd5e1">20:42</text>
+
+  <!-- Center: Popup Menu -->
+  <g filter="url(#menuShadow)">
+    <rect x="404" y="36" width="248" height="328" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  </g>
+  <text x="422" y="62" font-size="11.5" fill="#94a3b8">v1.6.1 · Gemini Hands - 运行中</text>
+  <line x1="414" y1="73" x2="642" y2="73" stroke="#e2e8f0"/>
+
+  <text x="422" y="95" font-size="12.5" fill="#0f172a">打开运行状态与诊断页</text>
+  <text x="422" y="119" font-size="12.5" fill="#0f172a">打开可视化配置页</text>
+  <text x="422" y="143" font-size="12.5" fill="#0f172a">打开审批页 (/web)</text>
+  <rect x="410" y="152" width="236" height="24" rx="4" fill="#eff6ff"/>
+  <text x="422" y="168" font-size="12.5" font-weight="700" fill="#1d4ed8">查看实时日志 (logs --follow)</text>
+  <text x="422" y="192" font-size="12.5" fill="#0f172a">一键导出诊断包</text>
+  <line x1="414" y1="204" x2="642" y2="204" stroke="#e2e8f0"/>
+
+  <text x="422" y="226" font-size="12.5" fill="#0f172a">复制 MCP 地址</text>
+  <text x="422" y="250" font-size="12.5" fill="#0f172a">复制主人密码</text>
+  <text x="422" y="274" font-size="12.5" font-weight="700" fill="#166534">✓ 开机自动启动</text>
+  <line x1="414" y1="286" x2="642" y2="286" stroke="#e2e8f0"/>
+
+  <text x="422" y="308" font-size="12.5" fill="#0f172a">重启服务</text>
+  <text x="422" y="332" font-size="12.5" fill="#be123c">退出服务</text>
+
+  <!-- Right: Quick Callouts -->
+  <rect x="676" y="138" width="218" height="66" rx="8" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="690" y="160" font-size="12" font-weight="700" fill="#1e40af">出问题不用背命令</text>
+  <text x="690" y="179" font-size="11.5" fill="#334155">直接点「查看实时日志」或</text>
+  <text x="690" y="195" font-size="11.5" fill="#334155">「一键导出诊断包」到桌面。</text>
+  <line x1="676" y1="168" x2="652" y2="168" stroke="#2563eb" stroke-width="2" stroke-dasharray="3 2"/>
+
+  <rect x="676" y="228" width="218" height="66" rx="8" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="690" y="250" font-size="12" font-weight="700" fill="#166534">一键复制 + 开机自启</text>
+  <text x="690" y="269" font-size="11.5" fill="#334155">不用开黑框查地址和密码，</text>
+  <text x="690" y="285" font-size="11.5" fill="#334155">勾选即开机静默自启。</text>
+  <line x1="676" y1="268" x2="652" y2="268" stroke="#16a34a" stroke-width="2" stroke-dasharray="3 2"/>
+</svg>

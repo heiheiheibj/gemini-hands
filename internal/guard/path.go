@@ -444,7 +444,7 @@ func isDangerousPath(raw, workspace string) bool {
 			return norm == "." || norm == ".." || norm == "*" || strings.HasPrefix(norm, "../")
 		}
 	}
-	if strings.HasPrefix(text, "/") {
+	if strings.HasPrefix(text, "/") || isWindowsDriveSlash(text) {
 		return isDangerousAbsolute(text)
 	}
 	norm := path.Clean(text)
@@ -484,6 +484,15 @@ func isDangerousAbsolute(p string) bool {
 		if part != "" {
 			parts = append(parts, part)
 		}
+	}
+	if isWindowsDriveSlash(normalized) {
+		if len(parts) <= 2 {
+			return true
+		}
+		if len(parts) == 3 && strings.EqualFold(parts[1], "Users") {
+			return true
+		}
+		return strings.EqualFold(normalized, path.Clean(homeSlash()))
 	}
 	if len(parts) <= 1 {
 		return true

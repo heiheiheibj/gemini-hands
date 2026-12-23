@@ -163,16 +163,30 @@ func destructiveForOS(command string, depth int, workspace string, goos string) 
 }
 
 // windowsBackslashToSlashKeepEscapedQuote converts Windows path backslashes to '/'
-// for POSIX guard inspection while keeping \" intact so escaped quotes inside
-// `powershell -Command "echo \"hi\""` still parse cleanly.
+// for POSIX guard inspection while preserving single-quoted literals (so POSIX
+// escapes like `printf '/\n/tmp'` and `'\x2f'` stay intact) and keeping \"
+// intact so escaped quotes inside `powershell -Command "echo \"hi\""` still parse cleanly.
 func windowsBackslashToSlashKeepEscapedQuote(s string) string {
 	if !strings.Contains(s, `\`) {
 		return s
 	}
 	var b strings.Builder
 	b.Grow(len(s))
+	inSingle := false
+	inDouble := false
 	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' {
+		ch := s[i]
+		if ch == '\'' && !inDouble {
+			inSingle = !inSingle
+			b.WriteByte(ch)
+			continue
+		}
+		if ch == '"' && !inSingle {
+			inDouble = !inDouble
+			b.WriteByte(ch)
+			continue
+		}
+		if ch == '\\' && !inSingle {
 			if i+1 < len(s) && s[i+1] == '"' {
 				b.WriteByte('\\')
 				b.WriteByte('"')
@@ -182,7 +196,7 @@ func windowsBackslashToSlashKeepEscapedQuote(s string) string {
 			b.WriteByte('/')
 			continue
 		}
-		b.WriteByte(s[i])
+		b.WriteByte(ch)
 	}
 	return b.String()
 }

@@ -120,13 +120,20 @@ func (rt *Runtime) Activity() []Activity {
 	return out
 }
 
+// SetApprovalObserver registers a callback invoked whenever a new web approval is queued.
+func (rt *Runtime) SetApprovalObserver(fn func(Approval)) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	rt.approvalObserver = fn
+}
+
 // RequestApproval stores a command the owner must approve.
 func (rt *Runtime) RequestApproval(sessionID, command, reason string) Approval {
 	rt.mu.Lock()
-	defer rt.mu.Unlock()
 	rt.pruneApprovalsLocked()
 	for _, item := range rt.approvals {
 		if item.SessionID == sessionID && item.Command == command && !item.Approved {
+			rt.mu.Unlock()
 			return item
 		}
 	}
@@ -152,6 +159,11 @@ func (rt *Runtime) RequestApproval(sessionID, command, reason string) Approval {
 		delete(rt.approvals, oldestKey)
 	}
 	rt.approvals[item.ID] = item
+	obs := rt.approvalObserver
+	rt.mu.Unlock()
+	if obs != nil {
+		obs(item)
+	}
 	return item
 }
 
@@ -185,6 +197,12 @@ func (rt *Runtime) PendingApprovals() []Approval {
 
 // DecideApproval approves or deletes a request.
 func (rt *Runtime) DecideApproval(id string, approve bool) bool {
+	return rt.DecideApprovalWithRemember(id, approve, false)
+}
+
+// DecideApprovalWithRemember approves or deletes a request, optionally remembering
+// its safe command prefix for the remainder of the session.
+func (rt *Runtime) DecideApprovalWithRemember(id string, approve, rememberPrefix bool) bool {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	rt.pruneApprovalsLocked()
@@ -196,10 +214,68 @@ func (rt *Runtime) DecideApproval(id string, approve bool) bool {
 		item.Approved = true
 		item.Expires = time.Now().Add(approvalTTL)
 		rt.approvals[id] = item
+		if rememberPrefix {
+			if prefix := SafeApprovalPrefix(item.Command); prefix != "" {
+				if rt.allowedPrefixes == nil {
+					rt.allowedPrefixes = map[string]map[string]struct{}{}
+				}
+				if rt.allowedPrefixes[item.SessionID] == nil {
+					rt.allowedPrefixes[item.SessionID] = map[string]struct{}{}
+				}
+				rt.allowedPrefixes[item.SessionID][prefix] = struct{}{}
+			}
+		}
 	} else {
 		delete(rt.approvals, id)
 	}
 	return true
+}
+
+// HasAllowedPrefix reports whether command matches a safe prefix previously
+// approved with "remember for this session" in sessionID.
+func (rt *Runtime) HasAllowedPrefix(sessionID, command string) bool {
+	prefix := SafeApprovalPrefix(command)
+	if prefix == "" {
+		return false
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	set := rt.allowedPrefixes[sessionID]
+	if len(set) == 0 {
+		return false
+	}
+	_, ok := set[prefix]
+	return ok
+}
+
+// SafeApprovalPrefix extracts a normalized 1-2 token command prefix eligible
+// for session-scoped approval memory, returning "" for chained or high-risk shells.
+func SafeApprovalPrefix(command string) string {
+	trimmed := strings.TrimSpace(command)
+	if trimmed == "" {
+		return ""
+	}
+	for _, forbidden := range []string{"&&", "||", ";", "|", ">", "<", "`", "$(", "\n", "\r"} {
+		if strings.Contains(trimmed, forbidden) {
+			return ""
+		}
+	}
+	fields := strings.Fields(trimmed)
+	if len(fields) == 0 {
+		return ""
+	}
+	head := strings.ToLower(filepath.Base(strings.Trim(fields[0], `"'`)))
+	switch head {
+	case "rm", "del", "erase", "rd", "rmdir", "format", "diskpart",
+		"shutdown", "reboot", "poweroff", "reg", "regedit",
+		"taskkill", "kill", "cmd", "cmd.exe", "powershell", "powershell.exe",
+		"pwsh", "pwsh.exe", "bash", "sh", "wsl", "wsl.exe":
+		return ""
+	}
+	if len(fields) >= 2 && !strings.HasPrefix(fields[1], "-") && !strings.ContainsAny(fields[1], `/\:*?`) {
+		return head + " " + strings.ToLower(fields[1])
+	}
+	return head
 }
 
 func (rt *Runtime) pruneApprovalsLocked() {

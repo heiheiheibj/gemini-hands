@@ -174,23 +174,31 @@ func TestCommandStartsInTheWorkspace(t *testing.T) {
 	root := t.TempDir()
 	rt := New(2000, root)
 	session := rt.Session("alpha")
-	text, err := RunCommand(rt, session, "pwd", false, 5000, false)
+	cmd := "pwd"
+	if stdruntime.GOOS == "windows" {
+		cmd = "cd"
+	}
+	text, err := RunCommand(rt, session, cmd, false, 5000, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, root) || !strings.Contains(text, "code 0") {
-		t.Fatalf("pwd: %s", text)
+	if !strings.Contains(strings.ToLower(text), strings.ToLower(root)) || !strings.Contains(text, "code 0") {
+		t.Fatalf("%s: %s", cmd, text)
 	}
 }
 
 func TestCommandReturnsOutput(t *testing.T) {
 	rt := New(2000, t.TempDir())
-	text, err := RunCommand(rt, rt.Session("alpha"), "printf ready", false, 5000, false)
+	cmd := "printf ready"
+	if stdruntime.GOOS == "windows" {
+		cmd = "echo ready"
+	}
+	text, err := RunCommand(rt, rt.Session("alpha"), cmd, false, 5000, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(text, "ready") || !strings.Contains(text, "code 0") {
-		t.Fatalf("printf: %s", text)
+		t.Fatalf("%s: %s", cmd, text)
 	}
 }
 
@@ -212,7 +220,11 @@ func TestDestructiveCommandRequiresConfirmation(t *testing.T) {
 func TestLongCommandReturnsATask(t *testing.T) {
 	rt := New(3000, t.TempDir())
 	session := rt.Session("alpha")
-	started, err := RunCommand(rt, session, "sleep 0.8; printf done", false, 500, false)
+	cmd := "sleep 0.8; printf done"
+	if stdruntime.GOOS == "windows" {
+		cmd = "ping -n 2 127.0.0.1 >nul && echo done"
+	}
+	started, err := RunCommand(rt, session, cmd, false, 500, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,9 +245,16 @@ func TestLongCommandReturnsATask(t *testing.T) {
 func TestKilledBackgroundTaskReportsCanceled(t *testing.T) {
 	rt := New(2000, t.TempDir())
 	session := rt.Session("alpha")
-	started, err := RunCommand(rt, session, "sleep 30", false, 500, false)
+	cmd := "sleep 30"
+	if stdruntime.GOOS == "windows" {
+		cmd = "ping -n 30 127.0.0.1 >nul"
+	}
+	started, err := RunCommand(rt, session, cmd, false, 500, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(started, "task id: ") {
+		t.Fatalf("expected background task id, got: %s", started)
 	}
 	taskID := strings.TrimSpace(strings.Split(strings.Split(started, "task id: ")[1], "\n")[0])
 	if _, err := ManageTask(rt, session, "kill", taskID, nil); err != nil {
@@ -351,6 +370,9 @@ func TestManageTaskListClipsLongCommand(t *testing.T) {
 	t.Cleanup(func() { rt.KillAll() })
 	session := rt.Session("alpha")
 	longCmd := "sleep 5\n# " + strings.Repeat("a", 400)
+	if stdruntime.GOOS == "windows" {
+		longCmd = "ping -n 5 127.0.0.1 & rem " + strings.Repeat("a", 400)
+	}
 	started, err := RunCommand(rt, session, longCmd, false, 200, false)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +427,11 @@ func TestRunCommandContextCancellationKeepsTaskTracked(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := RunCommandContext(ctx, rt, session, "sleep 30", false, 5000, false)
+	cmd := "sleep 30"
+	if stdruntime.GOOS == "windows" {
+		cmd = "ping -n 30 127.0.0.1"
+	}
+	_, err := RunCommandContext(ctx, rt, session, cmd, false, 5000, false)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected DeadlineExceeded, got %v", err)
 	}

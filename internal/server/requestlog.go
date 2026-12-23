@@ -244,17 +244,57 @@ func withRequestLog(next http.Handler, ring *RequestRing, writeFile bool) http.H
 			}
 		}
 		if status >= 400 {
-			body := rec.buf.String()
-			if i := strings.Index(body, `"error"`); i >= 0 {
-				end := i + 60
-				if end > len(body) {
-					end = len(body)
-				}
-				line += " resp=" + strings.ReplaceAll(body[i:end], "\n", " ")
+			if snippet := summarizeErrorBody(rec.buf.String()); snippet != "" {
+				line += " resp=" + snippet
 			}
 		}
-		fmt.Println(line)
+		printConsoleAsync(line)
 		logFile := filepath.Join(config.Dir(), "requests.log")
 		appendRequestLog(logFile, line, requestLogMaxBytes)
 	})
+}
+
+var (
+	consoleLogOnce sync.Once
+	consoleLogCh   chan string
+)
+
+func printConsoleAsync(line string) {
+	consoleLogOnce.Do(func() {
+		consoleLogCh = make(chan string, 256)
+		go func() {
+			for msg := range consoleLogCh {
+				fmt.Println(msg)
+			}
+		}()
+	})
+	select {
+	case consoleLogCh <- line:
+	default:
+		// Drop terminal output if stdout is stalled (e.g. Windows QuickEdit)
+		// so HTTP handlers never block; requests.log is still written.
+	}
+}
+
+func summarizeErrorBody(body string) string {
+	if i := strings.Index(body, `"error"`); i >= 0 {
+		end := i + 60
+		if end > len(body) {
+			end = len(body)
+		}
+		return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(body[i:end], "\r", " "), "\n", " "))
+	}
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" {
+		return ""
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "<!doctype") || strings.HasPrefix(lower, "<html") {
+		return ""
+	}
+	collapsed := strings.Join(strings.Fields(trimmed), " ")
+	if len(collapsed) > 80 {
+		collapsed = collapsed[:80]
+	}
+	return collapsed
 }

@@ -5,9 +5,17 @@ package codemode
 import (
 	"os/exec"
 	"strconv"
+	"syscall"
 )
 
-func setWorkerAttr(cmd *exec.Cmd) {}
+const createNoWindow = 0x08000000
+
+func setWorkerAttr(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: createNoWindow,
+	}
+}
 
 func killWorker(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {

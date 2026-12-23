@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/luckfu/gemini-hands/internal/config"
+	"github.com/luckfu/gemini-hands/internal/diag"
 )
 
 var errStatusPattern = regexp.MustCompile(`->\s+[45]\d\d\b`)
@@ -24,14 +25,31 @@ func isErrorLogLine(line string) bool {
 	return errStatusPattern.MatchString(line)
 }
 
+func parseLogLineTime(line string, loc *time.Location) (time.Time, bool) {
+	rest := strings.TrimPrefix(line, "[HTTP] ")
+	fields := strings.Fields(rest)
+	if len(fields) < 2 {
+		return time.Time{}, false
+	}
+	if ts, err := time.ParseInLocation("2006-01-02 15:04:05.000", fields[0]+" "+fields[1], loc); err == nil {
+		return ts, true
+	}
+	if ts, err := time.Parse(time.RFC3339Nano, fields[0]); err == nil {
+		return ts, true
+	}
+	return time.Time{}, false
+}
+
 func runLogs(args []string, out, errOut io.Writer) int {
 	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	tail := fs.Int("tail", 30, "Number of recent lines to display")
 	onlyErrors := fs.Bool("errors", false, "Show only 4xx/5xx error lines")
+	toolErrors := fs.Bool("tool-errors", false, "Show failed MCP tool calls from audit.jsonl")
+	sinceStr := fs.String("since", "", "Only show entries newer than duration (e.g. 10m, 1h)")
 	follow := fs.Bool("follow", false, "Follow new log lines (poll every 500ms)")
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: gemini-hands logs [--tail N] [--errors] [--follow]")
+		fmt.Fprintln(errOut, "Usage: gemini-hands logs [--tail N] [--errors] [--tool-errors] [--since 10m] [--follow]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -40,15 +58,45 @@ func runLogs(args []string, out, errOut io.Writer) int {
 		}
 		return 2
 	}
+	var since time.Duration
+	if s := strings.TrimSpace(*sinceStr); s != "" {
+		d, err := time.ParseDuration(s)
+		if err != nil || d <= 0 {
+			fmt.Fprintf(errOut, "无效的 --since 参数 %q（示例：10m、1h）\n", s)
+			return 2
+		}
+		since = d
+	}
+	if *toolErrors {
+		auditPath := filepath.Join(config.Dir(), "audit.jsonl")
+		entries := diag.ReadRecentToolErrors(auditPath, *tail, since)
+		if len(entries) == 0 {
+			fmt.Fprintln(out, "没有符合条件的工具调用错误记录。")
+			return 0
+		}
+		for i := len(entries) - 1; i >= 0; i-- {
+			e := entries[i]
+			ts := e.RawTS
+			if !e.Time.IsZero() {
+				ts = e.Time.Local().Format("2006-01-02 15:04:05")
+			}
+			fmt.Fprintf(out, "[TOOL-ERR] %s tool=%s args=%s err=%s\n", ts, e.Tool, e.Args, strings.ReplaceAll(e.Output, "\n", " "))
+		}
+		return 0
+	}
 	logPath := filepath.Join(config.Dir(), "requests.log")
-	return runLogsFile(context.Background(), logPath, *tail, *onlyErrors, *follow, out, errOut)
+	return runLogsFileSince(context.Background(), logPath, *tail, *onlyErrors, *follow, since, out, errOut)
 }
 
 func runLogsFile(parentCtx context.Context, logPath string, tail int, onlyErrors, follow bool, out, errOut io.Writer) int {
+	return runLogsFileSince(parentCtx, logPath, tail, onlyErrors, follow, 0, out, errOut)
+}
+
+func runLogsFileSince(parentCtx context.Context, logPath string, tail int, onlyErrors, follow bool, since time.Duration, out, errOut io.Writer) int {
 	if tail <= 0 {
 		tail = 30
 	}
-	lines, offset, exists, err := readLogTail(logPath, tail, onlyErrors)
+	lines, offset, exists, err := readLogTailSince(logPath, tail, onlyErrors, since)
 	if err != nil {
 		fmt.Fprintf(errOut, "读取日志失败：%v\n", err)
 		return 1
@@ -108,6 +156,10 @@ func runLogsFile(parentCtx context.Context, logPath string, tail int, onlyErrors
 }
 
 func readLogTail(logPath string, tail int, onlyErrors bool) (lines []string, offset int64, exists bool, err error) {
+	return readLogTailSince(logPath, tail, onlyErrors, 0)
+}
+
+func readLogTailSince(logPath string, tail int, onlyErrors bool, since time.Duration) (lines []string, offset int64, exists bool, err error) {
 	f, err := os.Open(logPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -119,6 +171,11 @@ func readLogTail(logPath string, tail int, onlyErrors bool) (lines []string, off
 	if info, statErr := f.Stat(); statErr == nil {
 		offset = info.Size()
 	}
+	var cutoff time.Time
+	if since > 0 {
+		cutoff = time.Now().Add(-since)
+	}
+	loc := time.Now().Location()
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), 512*1024)
 	ring := make([]string, 0, tail)
@@ -126,6 +183,11 @@ func readLogTail(logPath string, tail int, onlyErrors bool) (lines []string, off
 		line := scanner.Text()
 		if onlyErrors && !isErrorLogLine(line) {
 			continue
+		}
+		if !cutoff.IsZero() {
+			if ts, ok := parseLogLineTime(line, loc); ok && ts.Before(cutoff) {
+				continue
+			}
 		}
 		if len(ring) >= tail {
 			copy(ring, ring[1:])

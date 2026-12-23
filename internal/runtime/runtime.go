@@ -33,6 +33,8 @@ type Runtime struct {
 	sandboxRO          []string
 	activity           []Activity
 	approvals          map[string]Approval
+	allowedPrefixes    map[string]map[string]struct{}
+	approvalObserver   func(Approval)
 	closers            []func()
 	auditPath          string
 	auditFileMu        sync.Mutex

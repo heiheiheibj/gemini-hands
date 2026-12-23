@@ -34,26 +34,87 @@ func TestLaunchBareDelegatesToServe(t *testing.T) {
 
 func TestExtraWorkspacesFromFlagsAndEnv(t *testing.T) {
 	dir := t.TempDir()
+	extra1 := t.TempDir()
+	extra2 := t.TempDir()
+	cfgExtra := t.TempDir()
 	t.Setenv("GEMINI_HANDS_HOME", dir)
 	t.Setenv("USERPROFILE", dir)
 	t.Setenv("HOME", dir)
-	t.Setenv("GEMINI_HANDS_WORKSPACES", "D:\\;G:\\")
+	t.Setenv("GEMINI_HANDS_WORKSPACES", extra1+string(os.PathListSeparator)+extra2)
 	cfg, code := resolve("", 0, 0)
 	if code != 0 {
 		t.Fatalf("resolve failed: %d", code)
 	}
-	if len(cfg.Workspaces) != 2 || cfg.Workspaces[0] != "D:\\" || cfg.Workspaces[1] != "G:\\" {
-		t.Fatalf("env workspaces %#v", cfg.Workspaces)
+	if len(cfg.Workspaces) != 2 || cfg.Workspaces[0] != extra1 || cfg.Workspaces[1] != extra2 {
+		t.Fatalf("env workspaces %#v, want [%s %s]", cfg.Workspaces, extra1, extra2)
 	}
-	if err := os.WriteFile(config.Path(), []byte(`{"connect":"local","workspace":"~","workspaces":["C:\\"],"listenPort":7676,"holdMs":45000}`), 0o600); err != nil {
+	rawCfg, err := json.Marshal(map[string]any{
+		"connect":    "local",
+		"workspace":  "~",
+		"workspaces": []string{cfgExtra},
+		"listenPort": 7676,
+		"holdMs":     45000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.Path(), rawCfg, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg2, code := resolve("", 0, 0)
 	if code != 0 {
 		t.Fatalf("resolve failed: %d", code)
 	}
-	if len(cfg2.Workspaces) != 2 || cfg2.Workspaces[0] != "D:\\" || cfg2.Workspaces[1] != "G:\\" {
+	if len(cfg2.Workspaces) != 2 || cfg2.Workspaces[0] != extra1 || cfg2.Workspaces[1] != extra2 {
 		t.Fatalf("env should override config workspaces: %#v", cfg2.Workspaces)
+	}
+}
+
+func TestServeTrayAndWatchdogOptIn(t *testing.T) {
+	t.Setenv("GEMINI_HANDS_TRAY", "")
+	t.Setenv("GEMINI_HANDS_FUNNEL_WATCHDOG", "")
+	t.Setenv("GEMINI_HANDS_NO_TRAY", "")
+
+	// Default: both off.
+	var buf bytes.Buffer
+	fs, fl := newServeFlagSet(&buf)
+	if err := fs.Parse(nil); err != nil {
+		t.Fatalf("parse empty args: %v", err)
+	}
+	if resolveTrayEnabled(*fl.tray) || resolveWatchdogEnabled(*fl.watchdog) {
+		t.Fatalf("expected tray and watchdog off by default, got tray=%v watchdog=%v",
+			resolveTrayEnabled(*fl.tray), resolveWatchdogEnabled(*fl.watchdog))
+	}
+
+	// --tray enables tray only; watchdog stays off.
+	fs2, fl2 := newServeFlagSet(&buf)
+	if err := fs2.Parse([]string{"--tray"}); err != nil {
+		t.Fatalf("parse --tray: %v", err)
+	}
+	if !resolveTrayEnabled(*fl2.tray) || resolveWatchdogEnabled(*fl2.watchdog) {
+		t.Fatalf("--tray should enable tray only, got tray=%v watchdog=%v",
+			resolveTrayEnabled(*fl2.tray), resolveWatchdogEnabled(*fl2.watchdog))
+	}
+
+	// --watchdog enables watchdog only; tray stays off.
+	fs3, fl3 := newServeFlagSet(&buf)
+	if err := fs3.Parse([]string{"--watchdog"}); err != nil {
+		t.Fatalf("parse --watchdog: %v", err)
+	}
+	if resolveTrayEnabled(*fl3.tray) || !resolveWatchdogEnabled(*fl3.watchdog) {
+		t.Fatalf("--watchdog should enable watchdog only, got tray=%v watchdog=%v",
+			resolveTrayEnabled(*fl3.tray), resolveWatchdogEnabled(*fl3.watchdog))
+	}
+
+	// Env vars enable independently.
+	t.Setenv("GEMINI_HANDS_TRAY", "1")
+	if !resolveTrayEnabled(false) || resolveWatchdogEnabled(false) {
+		t.Fatalf("GEMINI_HANDS_TRAY=1 should enable tray only")
+	}
+	t.Setenv("GEMINI_HANDS_TRAY", "")
+	t.Setenv("GEMINI_HANDS_FUNNEL_WATCHDOG", "1")
+	if resolveTrayEnabled(false) || !resolveWatchdogEnabled(false) {
+		t.Fatalf("GEMINI_HANDS_FUNNEL_WATCHDOG=1 should enable watchdog only")
 	}
 }
 

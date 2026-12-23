@@ -2,13 +2,23 @@ package instance
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/luckfu/gemini-hands/internal/config"
 	"github.com/luckfu/gemini-hands/internal/i18n"
+)
+
+var (
+	healthProbe = probeHealthz
+	findLive    = Find
+	killLive    = stopLive
 )
 
 // Live is a Gemini Hands HTTP process.
@@ -93,6 +103,11 @@ func Stop(cfg *config.Config) *Live {
 	if live == nil {
 		return nil
 	}
+	stopLive(*live)
+	return live
+}
+
+func stopLive(live Live) {
 	_ = signalPID(live.PID, sigTerm)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -105,7 +120,45 @@ func Stop(cfg *config.Config) *Live {
 		_ = signalPID(live.PID, sigKill)
 	}
 	Clear(true)
-	return live
+}
+
+// Healthy checks whether a live instance responds 200 OK on /healthz.
+func Healthy(live Live) bool {
+	if live.ListenPort <= 0 {
+		return false
+	}
+	return healthProbe(live)
+}
+
+func probeHealthz(live Live) bool {
+	host := strings.TrimSpace(live.ListenHost)
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	target := fmt.Sprintf("http://%s/healthz", net.JoinHostPort(host, strconv.Itoa(live.ListenPort)))
+	client := &http.Client{Timeout: 1500 * time.Millisecond}
+	resp, err := client.Get(target)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+// FindOrRecover returns a healthy running instance if one exists.
+// If a process is alive in the OS process table but fails /healthz (zombie/hung),
+// it terminates that process, clears http.json, and returns (nil, recoveredPID).
+func FindOrRecover(cfg *config.Config) (*Live, int) {
+	live := findLive(cfg)
+	if live == nil {
+		return nil, 0
+	}
+	if Healthy(*live) {
+		return live, 0
+	}
+	pid := live.PID
+	killLive(*live)
+	return nil, pid
 }
 
 // Format is the "already running" message.

@@ -15,6 +15,7 @@ import (
 	"github.com/luckfu/gemini-hands/internal/diag"
 	"github.com/luckfu/gemini-hands/internal/i18n"
 	"github.com/luckfu/gemini-hands/internal/runtime"
+	"github.com/luckfu/gemini-hands/internal/upgrade"
 )
 
 const (
@@ -44,11 +45,16 @@ type Gate struct {
 	failures map[string][]time.Time
 	secure   bool
 
-	console    ConsoleOptions
-	diagRunMu  sync.Mutex
-	diagMu     sync.Mutex
-	diagCached *diag.Report
-	diagAt     time.Time
+	console      ConsoleOptions
+	diagRunMu    sync.Mutex
+	diagMu       sync.Mutex
+	diagCached   *diag.Report
+	diagAt       time.Time
+	updateRunMu  sync.Mutex
+	updateMu     sync.Mutex
+	updateCached *upgrade.ReleaseInfo
+	updateErr    string
+	updateAt     time.Time
 }
 
 // NewGate returns a gate. secure sets the Secure cookie attribute.
@@ -73,9 +79,11 @@ func (g *Gate) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/web/kill", g.kill)
 	mux.HandleFunc("/web/status", g.statusPage)
 	mux.HandleFunc("/web/status/run-diag", g.runDiag)
+	mux.HandleFunc("/web/status/check-update", g.checkUpdate)
 	mux.HandleFunc("/web/config", g.configPage)
 	mux.HandleFunc("/web/config/save", g.configSave)
 	mux.HandleFunc("/web/stop", g.stopServer)
+	mux.HandleFunc("/web/restart", g.restartServer)
 	png := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(iconPNG())
@@ -252,11 +260,15 @@ func (g *Gate) page(w http.ResponseWriter, r *http.Request) {
 			boxStyle = "margin:8px 0;padding:10px;border:2px solid #c00;background:#fff0f0;border-radius:4px"
 			badge = " <span style='color:#c00;font-weight:bold'>[高危/破坏性操作]</span>"
 		}
+		rememberOpt := ""
+		if prefix := runtime.SafeApprovalPrefix(item.Command); prefix != "" {
+			rememberOpt = " <label style='margin-left:6px;font-size:12px;color:#333'><input type='checkbox' name='remember_prefix' value='1'> 本会话记住前缀 <code>" + html.EscapeString(prefix) + "</code></label>"
+		}
 		approvals.WriteString("<div style='" + boxStyle + "'><strong>" + html.EscapeString(item.ID) + "</strong> (" + html.EscapeString(sid) + ")" + badge +
 			"<div style='margin:4px 0;color:#600'><strong>原因/上下文:</strong> " + html.EscapeString(item.Reason) + "</div>" +
 			"<pre style='margin:6px 0;padding:6px;background:#fff;border:1px solid #eee'>" + html.EscapeString(item.Command) + "</pre>" +
 			"<form method='post' action='/web/approve' style='display:inline;margin-right:8px'><input type='hidden' name='approval_id' value='" + html.EscapeString(item.ID) +
-			"'><button>" + html.EscapeString(i18n.T("web.approve", nil)) + "</button></form>" +
+			"'><button>" + html.EscapeString(i18n.T("web.approve", nil)) + "</button>" + rememberOpt + "</form>" +
 			"<form method='post' action='/web/deny' style='display:inline'><input type='hidden' name='approval_id' value='" + html.EscapeString(item.ID) +
 			"'><button>" + html.EscapeString(i18n.T("web.deny", nil)) + "</button></form></div>")
 	}
@@ -354,7 +366,8 @@ func (g *Gate) decide(approve bool) http.HandlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 		_ = r.ParseForm()
 		id := r.FormValue("approval_id")
-		g.rt.DecideApproval(id, approve)
+		remember := approve && r.FormValue("remember_prefix") == "1"
+		g.rt.DecideApprovalWithRemember(id, approve, remember)
 		notice := "denied"
 		if approve {
 			notice = "approved"

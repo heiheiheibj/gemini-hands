@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -370,7 +371,11 @@ func TestHTTPStreamableSession(t *testing.T) {
 	if err != nil || info.IsError {
 		t.Fatalf("info: %+v %v", info, err)
 	}
-	if !strings.Contains(textOf(info), `"connect":"local"`) || !strings.Contains(textOf(info), root) {
+	var infoObj map[string]any
+	if err := json.Unmarshal([]byte(textOf(info)), &infoObj); err != nil {
+		t.Fatalf("server_info JSON: %v %s", err, textOf(info))
+	}
+	if infoObj["connect"] != "local" || infoObj["workspace"] != root {
 		t.Fatalf("server_info %s", textOf(info))
 	}
 }
@@ -414,7 +419,7 @@ func TestExecuteRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	path := filepath.Join(root, "from-code.txt")
+	path := filepath.ToSlash(filepath.Join(root, "from-code.txt"))
 	code := "print('step1')\nawait tools.write_file({'Path': '" + path + "', 'Content': 'from code'})\nfound = await tools.read_file({'Path': '" + path + "'})\nreturn found['text']\n"
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "execute",
@@ -515,10 +520,14 @@ func TestBackgroundNoticeUsesSeparateContentBlock(t *testing.T) {
 	}
 	defer session.Close()
 
+	sleepCmd := "sleep 30"
+	if goruntime.GOOS == "windows" {
+		sleepCmd = "ping -n 30 127.0.0.1 >nul"
+	}
 	started, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "run_command",
 		Arguments: map[string]any{
-			"CommandLine":       "sleep 30",
+			"CommandLine":       sleepCmd,
 			"toolSummary":       "bg sleep for notice test",
 			"WaitMsBeforeAsync": 500,
 		},
@@ -643,10 +652,14 @@ func TestYoloModeAnnotationsAndServerInfo(t *testing.T) {
 		t.Fatalf("expected server_info yolo=true, got %#v", infoPayload)
 	}
 
+	yoloCmd := "printf yolo-exec"
+	if goruntime.GOOS == "windows" {
+		yoloCmd = "echo yolo-exec"
+	}
 	execRes, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name: "execute",
 		Arguments: map[string]any{
-			"code":          "return await tools.run_command({'CommandLine': 'printf yolo-exec', 'toolSummary': 'yolo exec', 'WaitMsBeforeAsync': 1000, 'Confirm': True})",
+			"code":          "return await tools.run_command({'CommandLine': '" + yoloCmd + "', 'toolSummary': 'yolo exec', 'WaitMsBeforeAsync': 1000, 'Confirm': True})",
 			"yield_time_ms": 3000,
 		},
 	})
@@ -999,5 +1012,61 @@ return {"keys": mem.keys(), "ok": (not res[0]["isError"]) and (not res[1]["isErr
 	}
 	if !strings.Contains(textOf(planRes), "Alpha returns needle") {
 		t.Fatalf("unexpected plan result: %s", textOf(planRes))
+	}
+}
+
+func TestRemoteOAuthStatelessSurvivesServerRestart(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("GEMINI_HANDS_HOME", home)
+	t.Setenv("GEMINI_SPACE_HOME", "")
+	root := t.TempDir()
+
+	// First server instance issues an OAuth token persisted in oauth.json.
+	opts := Options{
+		Connect: "public", PublicBase: "https://space.example", ListenHost: "127.0.0.1",
+		ListenPort: 7676, OwnerToken: "owner-password-ok", Workspace: root,
+	}
+	ts1 := httptest.NewServer(HandlerWith(runtime.New(2000, root), opts))
+	token := ownerAccessToken(t, ts1.URL)
+	ts1.Close()
+
+	// Second server instance simulates a fresh process restart sharing the same oauth.json.
+	ts2 := httptest.NewServer(HandlerWith(runtime.New(2000, root), opts))
+	defer ts2.Close()
+
+	target := filepath.Join(root, "after-restart.txt")
+	payload, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "write_file",
+			"arguments": map[string]any{"Path": target, "Content": "survived"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, ts2.URL+"/mcp", strings.NewReader(string(payload)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	// Simulate a client sending an old MCP-Session-Id cached from before the restart.
+	req.Header.Set("Mcp-Session-Id", "stale-session-before-restart")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after restart with stale session header, got %d: %s", resp.StatusCode, string(body))
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "survived" {
+		t.Fatalf("expected file written after restart, got %q err=%v", string(got), err)
 	}
 }

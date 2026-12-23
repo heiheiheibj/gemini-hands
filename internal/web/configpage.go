@@ -315,8 +315,41 @@ func (g *Gate) renderConfigPage(w http.ResponseWriter, status int, vals configFo
 		"<button type='submit'>保存配置</button></form>" +
 		"<hr style='margin:24px 0;border:none;border-top:1px solid #ddd'>" +
 		"<section><h2>服务控制</h2>" +
-		"<p style='color:#555'>保存配置不会热更新正在运行的实例。点击下方按钮优雅停止当前服务后，再重新启动即可应用新配置。</p>" +
-		"<form method='post' action='/web/stop'><button type='submit' style='background:#c62828;color:#fff;border:none;border-radius:4px'>停止服务</button></form></section>"))
+		"<p style='color:#555'>保存配置不会热更新正在运行的实例。点击「重启服务」可自动优雅退出并重新拉起以应用新配置。</p>" +
+		"<div style='display:flex;gap:12px;align-items:center'>" +
+		"<form method='post' action='/web/restart' style='margin:0'><button type='submit' style='background:#1565c0;color:#fff;border:none;border-radius:4px'>重启服务</button></form>" +
+		"<form method='post' action='/web/stop' style='margin:0'><button type='submit' style='background:#c62828;color:#fff;border:none;border-radius:4px'>停止服务</button></form>" +
+		"</div></section>"))
+}
+
+func (g *Gate) restartServer(w http.ResponseWriter, r *http.Request) {
+	setWebSecurityHeaders(w)
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !g.allow(r) {
+		redirectToLogin(w, r)
+		return
+	}
+	if !g.csrfOK(r) {
+		http.Error(w, "forbidden: cross-origin request", http.StatusForbidden)
+		return
+	}
+	opt := g.consoleSnapshot()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("<!doctype html><meta charset=utf-8><meta http-equiv='refresh' content='3;url=/web/status'><title>Gemini Hands - 正在重启</title>" +
+		"<main style='font:14px sans-serif;margin:24px'><h1>服务正在重启</h1>" +
+		"<p>正在优雅关闭旧监听并重新拉起新实例，3 秒后将自动跳转回 <a href='/web/status'>运行状态页</a>。</p></main>"))
+	if flusher, ok := w.(http.Flusher); ok {
+		flusher.Flush()
+	}
+	if opt.OnRestart != nil {
+		time.AfterFunc(100*time.Millisecond, opt.OnRestart)
+	} else if opt.OnStop != nil {
+		time.AfterFunc(100*time.Millisecond, opt.OnStop)
+	}
 }
 
 func (g *Gate) stopServer(w http.ResponseWriter, r *http.Request) {

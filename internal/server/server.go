@@ -89,17 +89,21 @@ func httpInfo(rt *runtime.Runtime, connect, publicBase, host string, port int) s
 // Handler serves /mcp and /healthz. The MCP handler is local and has no OAuth.
 // Options configures the HTTP server. Connect local skips OAuth.
 type Options struct {
-	Connect     string
-	PublicBase  string
-	ListenHost  string
-	ListenPort  int
-	OwnerToken  string
-	BearerToken string
-	Workspace   string
-	Workspaces  []string
-	Language    string
-	HoldMs      int
-	OnStop      func()
+	Connect       string
+	PublicBase    string
+	ListenHost    string
+	ListenPort    int
+	OwnerToken    string
+	BearerToken   string
+	Workspace     string
+	Workspaces    []string
+	Language      string
+	HoldMs        int
+	AuditPath     string
+	TunnelHealthy func() bool
+	TunnelEvents  func(limit int) []web.TunnelEvent
+	OnStop        func()
+	OnRestart     func()
 }
 
 // Handler serves a local MCP server. Remote features use HandlerWith.
@@ -135,6 +139,11 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 		cachedInstr string
 		cachedSrv   *mcp.Server
 	)
+	// Remote OAuth mode uses stateless Streamable HTTP so server restarts never
+	// invalidate cached client MCP-Session-Id headers with 404. Per-client
+	// isolation is preserved via the OAuth claim owner in bindSession. Local and
+	// static-bearer modes stay stateful so separate connections remain isolated.
+	stateless := remote && strings.TrimSpace(opt.BearerToken) == ""
 	stream := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		instr := tools.InstructionsFor(rt)
 		srvMu.Lock()
@@ -144,7 +153,7 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 			cachedSrv = newServerWithManager(rt, mgr, infoFn, instr)
 		}
 		return cachedSrv
-	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
+	}, &mcp.StreamableHTTPOptions{JSONResponse: true, Stateless: stateless})
 	mux := http.NewServeMux()
 	var provider *oauth.Provider
 	resourceMeta := base + "/.well-known/oauth-protected-resource/mcp"
@@ -190,6 +199,7 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 		Workspaces:    append([]string(nil), opt.Workspaces...),
 		Language:      opt.Language,
 		HoldMs:        opt.HoldMs,
+		AuditPath:     opt.AuditPath,
 		RecentRequests: func(limit int) []web.RequestEntry {
 			src := ring.Recent(limit)
 			out := make([]web.RequestEntry, len(src))
@@ -205,9 +215,12 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 			}
 			return out
 		},
-		LastBearer: ring.LastBearer,
-		OAuthStats: oauthStatsFn,
-		OnStop:     opt.OnStop,
+		LastBearer:    ring.LastBearer,
+		OAuthStats:    oauthStatsFn,
+		TunnelHealthy: opt.TunnelHealthy,
+		TunnelEvents:  opt.TunnelEvents,
+		OnStop:        opt.OnStop,
+		OnRestart:     opt.OnRestart,
 	})
 	gate.Routes(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {

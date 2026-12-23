@@ -40,7 +40,7 @@ func TestExtractGzipBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode()&0o111 == 0 {
+	if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Fatalf("expected executable bit on %s", p1)
 	}
 	// Second call reuses existing file without overwriting.

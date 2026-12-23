@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,6 +19,7 @@ func TestParseWorkspaceAndRejectBadPort(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("GEMINI_HANDS_HOME", home)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	cfg, err := Parse([]byte(`{"connect":"local","workspace":"~","listenPort":7676,"holdMs":45000}`))
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +38,7 @@ func TestParseWorkspaceAndRejectBadPort(t *testing.T) {
 func TestDefaultsUseHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	cfg, err := Defaults()
 	if err != nil {
 		t.Fatal(err)
@@ -82,18 +85,29 @@ func TestExpandWorkspaceWindowsEnvQuotesAndDollarDirs(t *testing.T) {
 
 func TestParseWorkspacesAndCompat(t *testing.T) {
 	home := t.TempDir()
+	extra := t.TempDir()
 	t.Setenv("GEMINI_HANDS_HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOME", home)
-	cfg, err := Parse([]byte(`{"connect":"local","workspace":"~","workspaces":["D:\\", "~", "D:\\"],"listenPort":7676,"holdMs":45000}`))
+	raw, err := json.Marshal(map[string]any{
+		"connect":    "local",
+		"workspace":  "~",
+		"workspaces": []string{extra, "~", extra},
+		"listenPort": 7676,
+		"holdMs":     45000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Workspace != home {
 		t.Fatalf("workspace %s, want %s", cfg.Workspace, home)
 	}
-	if len(cfg.Workspaces) != 1 || cfg.Workspaces[0] != "D:\\" {
-		t.Fatalf("workspaces %#v, want [D:\\] after dedup of ~ (same as main) and duplicate", cfg.Workspaces)
+	if len(cfg.Workspaces) != 1 || cfg.Workspaces[0] != extra {
+		t.Fatalf("workspaces %#v, want [%s] after dedup of ~ (same as main) and duplicate", cfg.Workspaces, extra)
 	}
 	old, err := Parse([]byte(`{"connect":"local","listenPort":7676}`))
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -131,7 +132,11 @@ func TestWebConsoleLayoutAndControls(t *testing.T) {
 	// Request an approval and spawn a background command.
 	item := rt.RequestApproval("session-abcdef123456", "rm -rf build", "destructive test")
 	sess := rt.Session("session-abcdef123456")
-	if _, runErr := runtime.RunCommand(rt, sess, "sleep 30", true, 500, false); runErr != nil {
+	sleepCmd := "sleep 30"
+	if goruntime.GOOS == "windows" {
+		sleepCmd = "ping -n 30 127.0.0.1"
+	}
+	if _, runErr := runtime.RunCommand(rt, sess, sleepCmd, true, 500, false); runErr != nil {
 		t.Fatal(runErr)
 	}
 
@@ -150,7 +155,7 @@ func TestWebConsoleLayoutAndControls(t *testing.T) {
 		i18n.T("web.approve", nil),
 		i18n.T("web.deny", nil),
 		"action='/web/kill'",
-		"sleep 30",
+		sleepCmd,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("/web missing %q in:\n%s", want, body)
@@ -223,7 +228,11 @@ func TestSecurityHeadersAndPostOnlyMutations(t *testing.T) {
 
 	item := rt.RequestApproval("sess-csrf", "rm -rf /", "test")
 	sess := rt.Session("sess-csrf")
-	if _, runErr := runtime.RunCommand(rt, sess, "sleep 30", true, 500, false); runErr != nil {
+	sleepCmd := "sleep 30"
+	if goruntime.GOOS == "windows" {
+		sleepCmd = "ping -n 30 127.0.0.1"
+	}
+	if _, runErr := runtime.RunCommand(rt, sess, sleepCmd, true, 500, false); runErr != nil {
 		t.Fatal(runErr)
 	}
 	tasks := rt.RunningTasks()

@@ -11,7 +11,9 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/term"
@@ -24,10 +26,14 @@ import (
 	"github.com/luckfu/gemini-hands/internal/instance"
 	"github.com/luckfu/gemini-hands/internal/runtime"
 	"github.com/luckfu/gemini-hands/internal/server"
+	"github.com/luckfu/gemini-hands/internal/serverlog"
 	"github.com/luckfu/gemini-hands/internal/setup"
+	"github.com/luckfu/gemini-hands/internal/tray"
 	"github.com/luckfu/gemini-hands/internal/tui"
 	"github.com/luckfu/gemini-hands/internal/tunnel"
+	"github.com/luckfu/gemini-hands/internal/upgrade"
 	"github.com/luckfu/gemini-hands/internal/version"
+	"github.com/luckfu/gemini-hands/internal/web"
 )
 
 var serveRunner = runServe
@@ -35,10 +41,17 @@ var serveRunner = runServe
 func launchBare() int { return serveRunner(nil) }
 
 func main() {
+	defer func() {
+		if r := recover(); r != nil {
+			serverlog.LogPanic(r)
+			panic(r)
+		}
+	}()
 	if codemode.IsWorker(os.Args[1:]) {
 		codemode.RunWorker()
 		return
 	}
+	upgrade.CleanupOldBinary()
 	i18n.Activate()
 	if len(os.Args) < 2 {
 		os.Exit(launchBare())
@@ -56,6 +69,10 @@ func main() {
 		os.Exit(runDoctor(os.Args[2:], os.Stdout, os.Stderr))
 	case "logs":
 		os.Exit(runLogs(os.Args[2:], os.Stdout, os.Stderr))
+	case "diag-bundle":
+		os.Exit(runDiagBundle(os.Args[2:], os.Stdout, os.Stderr))
+	case "upgrade":
+		os.Exit(runUpgrade(os.Args[2:], os.Stdout, os.Stderr))
 	case "password":
 		os.Exit(runPassword())
 	case "url":
@@ -101,10 +118,20 @@ func runHelp(args []string, out io.Writer) int {
 			fmt.Fprintln(out, "  --net  Run live network path diagnostics (direct / system proxy / env proxy) and inbound activity check")
 			return 0
 		case "logs":
-			fmt.Fprintln(out, "Usage: gemini-hands logs [--tail N] [--errors] [--follow]")
-			fmt.Fprintln(out, "  --tail N   Number of recent lines to display (default 30)")
-			fmt.Fprintln(out, "  --errors   Show only 4xx/5xx error lines")
-			fmt.Fprintln(out, "  --follow   Follow new log lines (500ms polling)")
+			fmt.Fprintln(out, "Usage: gemini-hands logs [--tail N] [--errors] [--tool-errors] [--since 10m] [--follow]")
+			fmt.Fprintln(out, "  --tail N        Number of recent lines to display (default 30)")
+			fmt.Fprintln(out, "  --errors        Show only 4xx/5xx HTTP error lines")
+			fmt.Fprintln(out, "  --tool-errors   Show failed MCP tool calls from audit.jsonl")
+			fmt.Fprintln(out, "  --since 10m     Only show entries newer than duration")
+			fmt.Fprintln(out, "  --follow        Follow new log lines (500ms polling)")
+			return 0
+		case "diag-bundle":
+			fmt.Fprintln(out, "Usage: gemini-hands diag-bundle [--out path] [--no-net]")
+			fmt.Fprintln(out, "  Export a redacted diagnostics bundle (doctor, config, server.log, requests.log, audit errors)")
+			return 0
+		case "upgrade":
+			fmt.Fprintln(out, "Usage: gemini-hands upgrade [--check] [--repo owner/name] [--force]")
+			fmt.Fprintln(out, "  Check GitHub Releases and download/replace the local binary with SHA-256 verification")
 			return 0
 		}
 	}
@@ -684,13 +711,25 @@ type serveFlags struct {
 	protocol       *string
 	proxy          *string
 	bearerToken    *string
+	tray           *bool
+	watchdog       *bool
 }
 
 type serveTunnelOpts struct {
-	CFToken     string
-	Protocol    string
-	ProxyURL    string
-	BearerToken string
+	CFToken        string
+	Protocol       string
+	ProxyURL       string
+	BearerToken    string
+	EnableTray     bool
+	EnableWatchdog bool
+}
+
+func resolveTrayEnabled(flagVal bool) bool {
+	return flagVal || strings.TrimSpace(os.Getenv("GEMINI_HANDS_TRAY")) == "1"
+}
+
+func resolveWatchdogEnabled(flagVal bool) bool {
+	return flagVal || strings.TrimSpace(os.Getenv("GEMINI_HANDS_FUNNEL_WATCHDOG")) == "1"
 }
 
 func newServeFlagSet(out io.Writer) (*flag.FlagSet, *serveFlags) {
@@ -712,6 +751,8 @@ func newServeFlagSet(out io.Writer) (*flag.FlagSet, *serveFlags) {
 		protocol:    fs.String("protocol", "", "Cloudflare transport protocol: auto, http2, or quic (or env GEMINI_HANDS_TUNNEL_PROTOCOL)"),
 		proxy:       fs.String("proxy", "", "Outbound proxy URL for cloudflared (or env GEMINI_HANDS_TUNNEL_PROXY / HTTPS_PROXY)"),
 		bearerToken: fs.String("bearer-token", "", "Static Bearer token accepted on /mcp alongside OAuth (or env GEMINI_HANDS_BEARER_TOKEN)"),
+		tray:        fs.Bool("tray", false, "Enable Windows system tray icon (default off; or env GEMINI_HANDS_TRAY=1)"),
+		watchdog:    fs.Bool("watchdog", false, "Enable Tailscale Funnel health watchdog (default off; or env GEMINI_HANDS_FUNNEL_WATCHDOG=1)"),
 	}
 	fs.Var(&fl.sandboxRO, "sandbox-ro", "Extra host path allowed read-only inside the sandbox (repeatable)")
 	fs.Var(&fl.workspaceExtra, "workspace-extra", "Additional workspace directory with full read/write access (repeatable; also GEMINI_HANDS_WORKSPACES)")
@@ -805,19 +846,23 @@ func runServe(args []string) int {
 		cfg.ListenHost = *fl.host
 	}
 	return serveConfig(cfg, auditPath, *fl.noSandbox, *fl.yolo, *fl.hideSecrets, sandboxRO, serveTunnelOpts{
-		CFToken:     *fl.cfToken,
-		Protocol:    *fl.protocol,
-		ProxyURL:    *fl.proxy,
-		BearerToken: *fl.bearerToken,
+		CFToken:        *fl.cfToken,
+		Protocol:       *fl.protocol,
+		ProxyURL:       *fl.proxy,
+		BearerToken:    *fl.bearerToken,
+		EnableTray:     *fl.tray,
+		EnableWatchdog: *fl.watchdog,
 	})
 }
 
 func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hideSecrets bool, sandboxRO []string, tunnelOpts serveTunnelOpts) int {
 	i18n.ApplyConfig(cfg.Language)
-	if live := instance.Find(&cfg); live != nil {
+	if live, recoveredPID := instance.FindOrRecover(&cfg); live != nil {
 		fmt.Println(instance.Format(*live))
 		printPassword()
 		return 0
+	} else if recoveredPID != 0 {
+		fmt.Fprintf(os.Stderr, "检测到无响应的残留进程 pid %d（/healthz 不通），已自动清理并重新启动。\n", recoveredPID)
 	}
 	var effectiveCF tunnel.CloudflareSettings
 	if cfg.Connect == "cloudflare" {
@@ -912,6 +957,9 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	} else {
 		fmt.Println(formatHTTPStartup(rt.Root(), rt.SandboxMode(), auditPath, mcpURL, rt.Yolo(), rt.SandboxHideSecrets(), rt.SandboxReadOnly()...))
 	}
+	enableTray := resolveTrayEnabled(tunnelOpts.EnableTray)
+	enableWatchdog := resolveWatchdogEnabled(tunnelOpts.EnableWatchdog)
+
 	statusBase := fmt.Sprintf("http://127.0.0.1:%d", endpoint.ListenPort)
 	if cfg.PublicBaseURL != "" {
 		statusBase = strings.TrimRight(cfg.PublicBaseURL, "/")
@@ -923,6 +971,16 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	fmt.Printf("可视化配置页:   %s/web/config\n", statusBase)
 	fmt.Println("主人密码查看:   gemini-hands password")
 	fmt.Printf("工作目录列表:   %s\n", strings.Join(rt.Roots(), " , "))
+	if enableTray {
+		fmt.Println("系统托盘:       已开启 (--tray / GEMINI_HANDS_TRAY=1)")
+	}
+	if enableWatchdog {
+		if cfg.Connect == "tailscale" {
+			fmt.Println("隧道看门狗:     已开启 (Tailscale Funnel, 2m 巡检)")
+		} else {
+			fmt.Println("隧道看门狗:     已开启（仅在 tailscale 模式下生效）")
+		}
+	}
 	fmt.Println("常用命令:")
 	fmt.Println("  gemini-hands logs [--tail 30] [--errors] [--follow]")
 	fmt.Println("  gemini-hands doctor --net")
@@ -938,11 +996,143 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 	}
 	serverCtx, cancelServer := context.WithCancel(ctx)
 	defer cancelServer()
+
+	var restartRequested atomic.Bool
+	requestStop := func() {
+		serverlog.Write("INFO", "graceful stop requested")
+		cancelServer()
+	}
+	requestRestart := func() {
+		restartRequested.Store(true)
+		serverlog.Write("INFO", "graceful restart requested")
+		cancelServer()
+	}
+
+	var (
+		funnelWD      *tunnel.FunnelWatchdog
+		tunnelHealthy func() bool
+		tunnelEvents  func(limit int) []web.TunnelEvent
+	)
+
+	exportDiagForTray := func() (string, error) {
+		dir := cfg.Workspace
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			desktop := filepath.Join(home, "Desktop")
+			if st, statErr := os.Stat(desktop); statErr == nil && st.IsDir() {
+				dir = desktop
+			}
+		}
+		if dir == "" {
+			dir = "."
+		}
+		target := filepath.Join(dir, fmt.Sprintf("gemini-hands-diag-%s.txt", time.Now().Format("20060102-150405")))
+		content := buildDiagBundle(true)
+		if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
+			return "", err
+		}
+		return target, nil
+	}
+
+	var trayCtrl *tray.Controller
+	if enableTray {
+		trayCtrl = tray.Start(serverCtx, tray.Options{
+			Version:     version.Version,
+			StatusURL:   statusBase + "/web/status",
+			ConfigURL:   statusBase + "/web/config",
+			ApprovalURL: statusBase + "/web",
+			MCPURL:      mcpURL,
+			OwnerToken:  owner,
+			OnRestart:   requestRestart,
+			OnStop:      requestStop,
+			OnWake: func() {
+				serverlog.Write("INFO", "system wake detected; triggering immediate Tailscale Funnel check")
+				if funnelWD != nil {
+					funnelWD.CheckOnce()
+				}
+			},
+			OnExportDiag: exportDiagForTray,
+		})
+		defer trayCtrl.Close()
+	}
+
+	if enableWatchdog && cfg.Connect == "tailscale" {
+		funnelWD = tunnel.NewFunnelWatchdog(endpoint.ListenPort, 2*time.Minute, func(healthy bool, ev tunnel.FunnelEvent) {
+			level := "INFO"
+			if !healthy {
+				level = "WARN"
+			}
+			serverlog.Write(level, "tailscale funnel watchdog [%s]: %s", ev.Kind, ev.Detail)
+			if trayCtrl != nil {
+				if healthy {
+					trayCtrl.SetState(tray.StateHealthy, "Gemini Hands - 运行中")
+					if ev.Kind == "recovered" {
+						trayCtrl.Notify("Gemini Hands 隧道已恢复", ev.Detail)
+					}
+				} else {
+					trayCtrl.SetState(tray.StateError, "Gemini Hands - Tailscale 隧道异常")
+					if ev.Kind == "failed" {
+						trayCtrl.Notify("Gemini Hands 隧道断开", ev.Detail)
+					}
+				}
+			}
+		})
+		funnelWD.Start(serverCtx)
+		tunnelHealthy = funnelWD.Healthy
+		tunnelEvents = func(limit int) []web.TunnelEvent {
+			src := funnelWD.Events(limit)
+			out := make([]web.TunnelEvent, len(src))
+			for i, ev := range src {
+				out[i] = web.TunnelEvent{Time: ev.Time, Kind: ev.Kind, Detail: ev.Detail}
+			}
+			return out
+		}
+	}
+
+	rt.SetApprovalObserver(func(a runtime.Approval) {
+		serverlog.Write("WARN", "approval pending id=%s reason=%s", a.ID, a.Reason)
+		if trayCtrl != nil {
+			cmdPreview := a.Command
+			if len(cmdPreview) > 80 {
+				cmdPreview = cmdPreview[:80] + "…"
+			}
+			trayCtrl.SetState(tray.StateApproval, "Gemini Hands - 有待审批的高危命令")
+			trayCtrl.Notify("Gemini Hands: 待审批高危命令", cmdPreview+"（点击打开审批页）")
+		}
+	})
+
+	if trayCtrl != nil {
+		go func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-serverCtx.Done():
+					return
+				case <-ticker.C:
+					pending := len(rt.PendingApprovals())
+					switch {
+					case tunnelHealthy != nil && !tunnelHealthy():
+						trayCtrl.SetState(tray.StateError, "Gemini Hands - Tailscale 隧道异常")
+					case pending > 0:
+						trayCtrl.SetState(tray.StateApproval, fmt.Sprintf("Gemini Hands - 待审批命令 (%d)", pending))
+					default:
+						trayCtrl.SetState(tray.StateHealthy, "Gemini Hands - 运行中")
+					}
+				}
+			}
+		}()
+	}
+
+	serverlog.Write("INFO", "started gemini-hands %s connect=%s listen=%s:%d workspaces=%s",
+		version.Display(), cfg.Connect, endpoint.ListenHost, endpoint.ListenPort, strings.Join(rt.Roots(), ","))
+
 	handler := server.HandlerWith(rt, server.Options{
 		Connect: cfg.Connect, PublicBase: cfg.PublicBaseURL, ListenHost: endpoint.ListenHost,
 		ListenPort: endpoint.ListenPort, OwnerToken: owner, BearerToken: bearerToken,
 		Workspace: cfg.Workspace, Workspaces: cfg.Workspaces,
-		Language: cfg.Language, HoldMs: cfg.HoldMs, OnStop: cancelServer,
+		Language: cfg.Language, HoldMs: cfg.HoldMs,
+		AuditPath: auditPath, TunnelHealthy: tunnelHealthy, TunnelEvents: tunnelEvents,
+		OnStop: requestStop, OnRestart: requestRestart,
 	})
 	tunnelFailed := make(chan error, 1)
 	if handle != nil && handle.Done() != nil {
@@ -958,11 +1148,13 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 		}()
 	}
 	if err := server.Listen(serverCtx, rt, handler, endpoint.ListenHost, endpoint.ListenPort); err != nil {
+		serverlog.Write("ERROR", "http server exited with error: %v", err)
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	select {
 	case waitErr := <-tunnelFailed:
+		serverlog.Write("ERROR", "tunnel exited unexpectedly: %v", waitErr)
 		if waitErr != nil {
 			fmt.Fprintf(os.Stderr, "cloudflared exited unexpectedly: %v\n", waitErr)
 		} else {
@@ -971,6 +1163,20 @@ func serveConfig(cfg config.Config, auditPath string, disableSandbox, yolo, hide
 		fmt.Fprintln(os.Stderr, "下一步：运行 `gemini-hands doctor --net` 诊断网络路径")
 		return 1
 	default:
+		instance.Clear(false)
+		if trayCtrl != nil {
+			trayCtrl.Close()
+		}
+		if restartRequested.Load() {
+			if err := spawnDetachedSelf(os.Args[1:]); err != nil {
+				serverlog.Write("ERROR", "self-restart spawn failed: %v", err)
+				fmt.Fprintf(os.Stderr, "重启拉起失败：%v\n", err)
+				return 1
+			}
+			serverlog.Write("INFO", "spawned replacement process for restart")
+		} else {
+			serverlog.Write("INFO", "stopped cleanly")
+		}
 		return 0
 	}
 }

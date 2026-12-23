@@ -71,3 +71,19 @@ func TestRequestLogRotationAndDatedFormat(t *testing.T) {
 		t.Fatalf("current log missing dated line: %q", string(current))
 	}
 }
+
+func TestSummarizeErrorBody(t *testing.T) {
+	if got := summarizeErrorBody(`{"error":"invalid_token"}`); got != `"error":"invalid_token"}` {
+		t.Fatalf("json error = %q", got)
+	}
+	if got := summarizeErrorBody("session not found\n"); got != "session not found" {
+		t.Fatalf("plain text = %q", got)
+	}
+	if got := summarizeErrorBody("<!DOCTYPE html><html><body>404</body></html>"); got != "" {
+		t.Fatalf("expected empty for html, got %q", got)
+	}
+	long := strings.Repeat("a", 120)
+	if got := summarizeErrorBody(long); len(got) != 80 {
+		t.Fatalf("expected truncated length 80, got %d", len(got))
+	}
+}

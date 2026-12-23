@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -69,7 +70,7 @@ func TestCloudflareSettingsSaveLoadAndClear(t *testing.T) {
 		t.Fatalf("SaveCloudflareSettings partial failed: %v", err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("expected 0600 permissions, got mode=%v err=%v", info, err)
 	}
 	loaded, err := LoadCloudflareSettings()

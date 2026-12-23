@@ -10,7 +10,7 @@ import (
 )
 
 // Version is the binary version. CI sets it from the git ref.
-var Version = "0.1.13"
+var Version = "1.6.1"
 
 // BuildTime is the build timestamp. Can be set via -ldflags "-X .../internal/version.BuildTime=...".
 // When unset, ResolvedBuildTime falls back to the executable's modification time or VCS commit time.

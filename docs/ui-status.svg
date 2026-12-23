@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 500" width="920" height="500" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif">
+  <defs>
+    <filter id="sh" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <rect width="920" height="500" rx="14" fill="#f1f5f9"/>
+
+  <!-- Browser Window -->
+  <g filter="url(#sh)">
+    <rect x="20" y="18" width="625" height="464" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  </g>
+  <rect x="20" y="18" width="625" height="36" rx="10" fill="#e2e8f0"/>
+  <rect x="20" y="42" width="625" height="12" fill="#e2e8f0"/>
+  <circle cx="40" cy="36" r="5.5" fill="#ef4444"/>
+  <circle cx="58" cy="36" r="5.5" fill="#f59e0b"/>
+  <circle cx="76" cy="36" r="5.5" fill="#22c55e"/>
+  <rect x="104" y="25" width="440" height="22" rx="5" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="116" y="40" font-size="11.5" font-family="Consolas,monospace" fill="#334155">https://你的主机.ts.net/web/status</text>
+
+  <!-- Nav -->
+  <rect x="38" y="64" width="589" height="34" rx="6" fill="#f5f7fa" stroke="#dde3ea"/>
+  <text x="54" y="85" font-size="12" fill="#1565c0">审批与调用</text>
+  <rect x="132" y="70" width="106" height="22" rx="4" fill="#1565c0"/>
+  <text x="185" y="85" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">运行状态与诊断</text>
+  <text x="256" y="85" font-size="12" fill="#1565c0">可视化配置</text>
+
+  <!-- Header + Auto Refresh -->
+  <text x="38" y="122" font-size="17" font-weight="700" fill="#0f172a">运行状态与诊断</text>
+  <rect x="492" y="104" width="134" height="26" rx="5" fill="#ffffff" stroke="#1565c0" stroke-width="1.2"/>
+  <text x="559" y="121" text-anchor="middle" font-size="11.5" fill="#1565c0">开启自动刷新 (10s)</text>
+
+  <!-- Root Cause Banner -->
+  <rect x="38" y="136" width="589" height="54" rx="6" fill="#edf7ed" stroke="#a5d6a7"/>
+  <text x="50" y="156" font-size="12.5" font-weight="700" fill="#1b5e20">连接与运行自检结论：服务与隧道运行正常</text>
+  <text x="50" y="175" font-size="11.5" fill="#1b5e20">本地端口 7676 与 Tailscale Funnel 均健康，Google 最近调用正常。</text>
+
+  <!-- Service Info Card -->
+  <rect x="38" y="200" width="589" height="122" rx="6" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="50" y="220" font-size="13" font-weight="700" fill="#0f172a">服务信息</text>
+  <line x1="50" y1="228" x2="615" y2="228" stroke="#f1f5f9"/>
+
+  <text x="50" y="246" font-size="11.5" font-weight="700" fill="#475569">版本</text>
+  <rect x="138" y="233" width="54" height="18" rx="3" fill="#f3f4f6"/>
+  <text x="145" y="246" font-size="11.5" font-family="Consolas,monospace" fill="#0f172a">1.6.1</text>
+  <rect x="200" y="232" width="64" height="20" rx="4" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="232" y="246" text-anchor="middle" font-size="11" fill="#0f172a">检查更新</text>
+  <text x="274" y="246" font-size="11" fill="#2e7d32">已是最新（v1.6.1）</text>
+
+  <text x="50" y="268" font-size="11.5" font-weight="700" fill="#475569">MCP 地址</text>
+  <text x="138" y="268" font-size="11.5" font-family="Consolas,monospace" fill="#1d4ed8">https://你的主机.ts.net/mcp</text>
+
+  <text x="50" y="290" font-size="11.5" font-weight="700" fill="#475569">工作目录</text>
+  <text x="138" y="290" font-size="11.5" font-family="Consolas,monospace" fill="#0f172a">D:\my-projects , G:\assets</text>
+
+  <text x="50" y="312" font-size="11.5" font-weight="700" fill="#475569">隧道保活</text>
+  <text x="138" y="312" font-size="11.5" font-weight="700" fill="#2e7d32">健康（每 2 分钟巡检 + 休眠唤醒 3 秒自愈）</text>
+
+  <!-- Recent Requests Card -->
+  <rect x="38" y="332" width="589" height="138" rx="6" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="50" y="352" font-size="13" font-weight="700" fill="#0f172a">最近请求（仅核心接口，已过滤 14 条噪音）</text>
+  <text x="546" y="352" font-size="11.5" fill="#1565c0" text-decoration="underline">显示全部路径</text>
+  <line x1="50" y1="360" x2="615" y2="360" stroke="#e2e8f0"/>
+  <text x="50" y="378" font-size="11" font-weight="700" fill="#64748b">时间</text>
+  <text x="140" y="378" font-size="11" font-weight="700" fill="#64748b">方法</text>
+  <text x="200" y="378" font-size="11" font-weight="700" fill="#64748b">路径</text>
+  <text x="360" y="378" font-size="11" font-weight="700" fill="#64748b">状态</text>
+  <text x="430" y="378" font-size="11" font-weight="700" fill="#64748b">耗时</text>
+  <text x="510" y="378" font-size="11" font-weight="700" fill="#64748b">认证</text>
+
+  <text x="50" y="402" font-size="11" font-family="Consolas,monospace" fill="#334155">20:32:14.102</text>
+  <text x="140" y="402" font-size="11" font-family="Consolas,monospace" fill="#334155">POST</text>
+  <text x="200" y="402" font-size="11" font-family="Consolas,monospace" fill="#0f172a">/mcp</text>
+  <text x="360" y="402" font-size="11" font-weight="700" fill="#2e7d32">200</text>
+  <text x="430" y="402" font-size="11" fill="#334155">18ms</text>
+  <text x="510" y="402" font-size="11" font-family="Consolas,monospace" fill="#334155">bearer</text>
+
+  <text x="50" y="426" font-size="11" font-family="Consolas,monospace" fill="#334155">20:32:10.884</text>
+  <text x="140" y="426" font-size="11" font-family="Consolas,monospace" fill="#334155">POST</text>
+  <text x="200" y="426" font-size="11" font-family="Consolas,monospace" fill="#0f172a">/token</text>
+  <text x="360" y="426" font-size="11" font-weight="700" fill="#2e7d32">200</text>
+  <text x="430" y="426" font-size="11" fill="#334155">4ms</text>
+  <text x="510" y="426" font-size="11" font-family="Consolas,monospace" fill="#334155">none</text>
+
+  <text x="50" y="450" font-size="11" font-family="Consolas,monospace" fill="#334155">20:31:55.201</text>
+  <text x="140" y="450" font-size="11" font-family="Consolas,monospace" fill="#334155">GET</text>
+  <text x="200" y="450" font-size="11" font-family="Consolas,monospace" fill="#0f172a">/web/status</text>
+  <text x="360" y="450" font-size="11" font-weight="700" fill="#2e7d32">200</text>
+  <text x="430" y="450" font-size="11" fill="#334155">2ms</text>
+  <text x="510" y="450" font-size="11" font-family="Consolas,monospace" fill="#334155">cookie</text>
+
+  <!-- Right-side Callouts -->
+  <rect x="665" y="96" width="236" height="74" rx="8" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="679" y="118" font-size="12.5" font-weight="700" fill="#1e40af">① 零 JS 自动刷新</text>
+  <text x="679" y="138" font-size="11.5" fill="#334155">点一下即可每 10 秒自动刷新状态，</text>
+  <text x="679" y="155" font-size="11.5" fill="#334155">排查连不上问题时不用反复按 F5。</text>
+  <line x1="665" y1="117" x2="628" y2="117" stroke="#2563eb" stroke-width="2" stroke-dasharray="3 2"/>
+
+  <rect x="665" y="210" width="236" height="84" rx="8" fill="#fefce8" stroke="#facc15" stroke-width="1.5"/>
+  <text x="679" y="232" font-size="12.5" font-weight="700" fill="#854d0e">② 一键检查 GitHub 更新</text>
+  <text x="679" y="252" font-size="11.5" fill="#334155">同时对比 GitHub Release 与 main 分支</text>
+  <text x="679" y="269" font-size="11.5" fill="#334155">最新提交，有新版直接提示一键命令：</text>
+  <text x="679" y="285" font-size="11.5" font-family="Consolas,monospace" fill="#9a3412">gemini-hands upgrade</text>
+  <line x1="665" y1="242" x2="268" y2="242" stroke="#ca8a04" stroke-width="1.8" stroke-dasharray="3 2"/>
+
+  <rect x="665" y="340" width="236" height="86" rx="8" fill="#f0fdf4" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="679" y="362" font-size="12.5" font-weight="700" fill="#166534">③ 自动过滤公网爬虫噪音</text>
+  <text x="679" y="382" font-size="11.5" fill="#334155">公网暴露后常有 /wp-login、/.env 等</text>
+  <text x="679" y="399" font-size="11.5" fill="#334155">扫描 404，默认隐藏只看 Gemini 核心</text>
+  <text x="679" y="416" font-size="11.5" fill="#334155">请求，随时可点「显示全部路径」。</text>
+  <line x1="665" y1="352" x2="626" y2="352" stroke="#16a34a" stroke-width="2" stroke-dasharray="3 2"/>
+</svg>

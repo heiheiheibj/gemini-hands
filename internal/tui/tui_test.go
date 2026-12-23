@@ -396,9 +396,10 @@ func TestBubbleTeaMouseAndChineseInput(t *testing.T) {
 		t.Fatalf("expected click on workspace field to focus 3, got %d", m.focus)
 	}
 	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
-	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/tmp/中文工作区")})
-	if got := m.inputs[1].Value(); got != "/tmp/中文工作区" {
-		t.Fatalf("unexpected CJK workspace input %q", got)
+	wantWS := filepath.Join(t.TempDir(), "中文工作区")
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(wantWS)})
+	if got := m.inputs[1].Value(); got != wantWS {
+		t.Fatalf("unexpected CJK workspace input %q, want %q", got, wantWS)
 	}
 
 	// Test mouse wheel down/up scrolling.

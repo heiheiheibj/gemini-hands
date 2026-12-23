@@ -492,11 +492,17 @@ func sessionID(req *mcp.CallToolRequest) string {
 }
 
 // bindSession records the MCP session and, for an OAuth access token, the client
-// that owns its write claims. Local and stdio requests pass an empty owner.
+// that owns its write claims. In stateless HTTP mode (where the MCP session ID is
+// empty), an OAuth client's claim owner is used as the session key so distinct
+// OAuth clients stay isolated across write claims, plans, memory, and executions.
 func bindSession(rt *runtime.Runtime, req *mcp.CallToolRequest) string {
+	owner := claimOwner(rt, req)
 	id := sessionID(req)
+	if id == "stateless" && owner != "" {
+		id = owner
+	}
 	if rt != nil {
-		rt.Session(id, claimOwner(rt, req))
+		rt.Session(id, owner)
 	}
 	return id
 }
