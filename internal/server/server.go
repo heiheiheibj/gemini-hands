@@ -168,7 +168,18 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeHealth(w, rt, opt.Connect, opt.ListenHost, opt.ListenPort)
 	})
-	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+	mcpHandler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, MCP-Protocol-Version")
+		// WWW-Authenticate is not CORS-safelisted: without Expose-Headers a
+		// browser client cannot read the OAuth challenge and stalls before
+		// dynamic registration.
+		w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate, MCP-Session-Id")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if requireAuth && !bearerOK(r, provider, opt.BearerToken) {
 			if remote {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="gemini-hands", resource_metadata="`+resourceMeta+`"`)
@@ -179,19 +190,18 @@ func HandlerWith(rt *runtime.Runtime, opt Options) http.Handler {
 			return
 		}
 		serveMCP(stream, opt.PublicBase, w, r)
-	})
-	mux.HandleFunc("/mcp/", func(w http.ResponseWriter, r *http.Request) {
-		if requireAuth && !bearerOK(r, provider, opt.BearerToken) {
-			if remote {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="gemini-hands", resource_metadata="`+resourceMeta+`"`)
-			} else {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="gemini-hands"`)
-			}
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		serveMCP(stream, opt.PublicBase, w, r)
-	})
+	}
+	mux.HandleFunc("/mcp", mcpHandler)
+	mux.HandleFunc("/mcp/", mcpHandler)
+	if remote {
+		// Some MCP clients probe the origin root before starting OAuth discovery.
+		mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("gemini-hands MCP is running\n"))
+		})
+		return withRequestLog(mux)
+	}
 	return mux
 }
 
