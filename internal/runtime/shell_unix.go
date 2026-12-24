@@ -46,6 +46,10 @@ func mergeEnvPath(base string) string {
 	return mergePaths(base, loginPathEntries(), fallbackPathEntries())
 }
 
+func decodeConsoleOutput(raw []byte) string {
+	return string(raw)
+}
+
 func loginPathEntries() []string {
 	if os.Getenv("GEMINI_HANDS_NO_LOGIN_PATH") == "1" {
 		return nil

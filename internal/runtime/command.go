@@ -535,8 +535,8 @@ func commandEnv(workspace, sandboxHome string, dropSecrets bool, extraRO []strin
 }
 
 func formatOutput(raw []byte) string {
-	text := string(raw)
-	if !utf8.Valid(raw) {
+	text := decodeConsoleOutput(raw)
+	if !utf8.ValidString(text) {
 		text = strings.ToValidUTF8(text, "\uFFFD")
 	}
 	if len([]byte(text)) <= maxReturnBytes {
@@ -555,7 +555,7 @@ func formatOutput(raw []byte) string {
 }
 
 func tailText(raw []byte, limit int) string {
-	text := strings.ToValidUTF8(string(raw), "\uFFFD")
+	text := strings.ToValidUTF8(decodeConsoleOutput(raw), "\uFFFD")
 	runes := []rune(text)
 	if len(runes) <= limit {
 		return text

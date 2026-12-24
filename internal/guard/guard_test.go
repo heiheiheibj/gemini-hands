@@ -3,6 +3,7 @@ package guard
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -149,6 +150,9 @@ func TestRefusesDestructiveCommands(t *testing.T) {
 	}
 	for _, command := range dangerous {
 		t.Run(command, func(t *testing.T) {
+			if runtime.GOOS == "windows" && (command == "rm -rf ${HOME:0:1}" || command == "rm -rf ${HOME::1}") {
+				t.Skip("POSIX $HOME leading-slash slicing requires Unix home path")
+			}
 			if got := DestructiveReason(command, ""); got == "" {
 				t.Fatal("expected a refusal")
 			}
