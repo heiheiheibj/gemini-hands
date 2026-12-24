@@ -72,11 +72,19 @@ gemini-hands serve
 
 ### 第 3 步：接到 Gemini
 
-启动后终端会打印 **MCP 地址** 和 **主人密码**（之后随时可用 `gemini-hands url` 和 `gemini-hands password` 查看）：
+先把 **MCP 地址** 和 **主人密码** 记下来：启动 `gemini-hands serve` 时终端会打印，之后随时可以用 `gemini-hands url`（查看 MCP 地址）和 `gemini-hands password`（查看并复制主人密码）再取一次。MCP 地址形如 `https://你的电脑名.ts.net/mcp`（Tailscale）或 `https://xxxx.trycloudflare.com/mcp`（Cloudflare），**必须以 `https://` 开头且以 `/mcp` 结尾**。
 
-1. 打开网页版 Gemini，添加自定义 MCP 连接器，填入 `https://.../mcp`。
-2. Client ID / Client Secret **留空**。
-3. 跳转到授权页后，粘贴**主人密码**批准即可。
+然后按下面三步把自定义连接器加到网页版 Gemini：
+
+1. 浏览器打开 [https://gemini.google.com/customize/connectors](https://gemini.google.com/customize/connectors)（「关联应用」页），点右上角 **+ 自定义** 按钮：
+
+   <p align="center"><img src="docs/connector-add-custom.png" alt="关联应用页右上角的 + 自定义按钮" width="680" /></p>
+
+2. 在「连接到 MCP 服务器」弹窗的 **MCP 服务器网址** 里填入上面 `gemini-hands url` 得到的 `https://.../mcp` 地址，点「下一个」（Client ID / Client Secret 不用填，保持留空）：
+
+   <p align="center"><img src="docs/connector-mcp-url.png" alt="连接到 MCP 服务器弹窗，填写 MCP 服务器网址" width="520" /></p>
+
+3. 跳转到授权页后，粘贴**主人密码**批准即可。连上后，在 Gemini 对话里选中这个已连接的应用就能让它操作本地文件。
 
 <p align="center">
   <img src="docs/ui-config.svg" alt="可视化配置页 /web/config" width="430" />

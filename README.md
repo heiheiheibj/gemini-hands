@@ -72,11 +72,19 @@ gemini-hands serve
 
 ### Step 3: Connect Gemini on the web
 
-Startup prints your **MCP URL** and **owner password** (you can also view them anytime with `gemini-hands url` and `gemini-hands password`):
+First note your **MCP URL** and **owner password**: `gemini-hands serve` prints both at startup, and you can retrieve them anytime with `gemini-hands url` (MCP URL) and `gemini-hands password` (owner password, copied to clipboard). The MCP URL looks like `https://your-machine.ts.net/mcp` (Tailscale) or `https://xxxx.trycloudflare.com/mcp` (Cloudflare) — it **must start with `https://` and end with `/mcp`**.
 
-1. In Gemini on the web, add a custom MCP connector and paste `https://.../mcp`.
-2. Leave Client ID and Client Secret **blank**.
-3. On the authorization page, paste your **owner password** to approve.
+Then add the custom connector in Gemini on the web in three steps:
+
+1. Open [https://gemini.google.com/customize/connectors](https://gemini.google.com/customize/connectors) (the "Connected apps" page) and click the **+ Custom** button at the top right:
+
+   <p align="center"><img src="docs/connector-add-custom.png" alt="The + Custom button on the Connected apps page" width="680" /></p>
+
+2. In the "Connect to MCP server" dialog, paste the `https://.../mcp` address from `gemini-hands url` into **MCP server URL**, then click **Next** (leave Client ID / Client Secret blank):
+
+   <p align="center"><img src="docs/connector-mcp-url.png" alt="Connect to MCP server dialog with the MCP server URL field" width="520" /></p>
+
+3. On the authorization page, paste your **owner password** to approve. Once connected, select this app in a Gemini chat to let it work with your local files.
 
 <p align="center">
   <img src="docs/ui-config.svg" alt="Config page /web/config" width="430" />
